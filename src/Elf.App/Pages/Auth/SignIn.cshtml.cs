@@ -73,7 +73,7 @@ public class SignInModel(
         {
             await HttpContext.SignOutAsync(ElfAuthSchemes.LocalAccountSetup);
             await HttpContext.SignOutAsync(ElfAuthSchemes.LocalAccountTwoFactor);
-            await SignInAdminAsync(account.Username);
+            await SignInAdminAsync(account);
             return RedirectToPage("/Index");
         }
 
@@ -108,9 +108,9 @@ public class SignInModel(
         await HttpContext.SignInAsync(ElfAuthSchemes.LocalAccountTwoFactor, principal);
     }
 
-    private async Task SignInAdminAsync(string username)
+    private async Task SignInAdminAsync(LocalAccountSettings account)
     {
-        var principal = LocalAccountPrincipalFactory.Create(username, ElfAuthSchemes.Local);
+        var principal = LocalAccountPrincipalFactory.CreateSession(account);
         await HttpContext.SignInAsync(ElfAuthSchemes.Local, principal);
     }
 }

@@ -77,7 +77,7 @@ public class SetupAuthenticatorModel(
         account.IsTotpEnabled = true;
         await localAccountStore.SaveAsync(account, HttpContext.RequestAborted);
         await HttpContext.SignOutAsync(ElfAuthSchemes.LocalAccountSetup);
-        await SignInAdminAsync(account.Username);
+        await SignInAdminAsync(account);
 
         logger.LogInformation("TOTP authenticator setup completed for local account '{Username}'", account.Username);
 
@@ -104,9 +104,9 @@ public class SetupAuthenticatorModel(
         QrCodeImageUri = CreateQrCodeImageUri(authenticatorUri);
     }
 
-    private async Task SignInAdminAsync(string username)
+    private async Task SignInAdminAsync(LocalAccountSettings account)
     {
-        var principal = LocalAccountPrincipalFactory.Create(username, ElfAuthSchemes.Local);
+        var principal = LocalAccountPrincipalFactory.CreateSession(account);
         await HttpContext.SignInAsync(ElfAuthSchemes.Local, principal);
     }
 

@@ -51,7 +51,7 @@ public class AccountController(
         }
 
         await localAccountStore.SaveAsync(account, ct);
-        await SignInLocalAccountAsync(account.Username);
+        await SignInLocalAccountAsync(account);
 
         logger.LogInformation("Local account settings updated for '{Username}'.", account.Username);
         return NoContent();
@@ -82,9 +82,9 @@ public class AccountController(
         return NoContent();
     }
 
-    private async Task SignInLocalAccountAsync(string username)
+    private async Task SignInLocalAccountAsync(LocalAccountSettings account)
     {
-        var principal = LocalAccountPrincipalFactory.Create(username, ElfAuthSchemes.Local);
+        var principal = LocalAccountPrincipalFactory.CreateSession(account);
         await HttpContext.SignInAsync(ElfAuthSchemes.Local, principal);
     }
 

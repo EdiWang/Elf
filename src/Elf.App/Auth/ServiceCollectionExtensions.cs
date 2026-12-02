@@ -1,6 +1,7 @@
 using Elf.Data;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Elf.App.Auth;
 
@@ -15,6 +16,13 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<ILocalAccountTotpService, LocalAccountTotpService>();
         services.AddScoped<ILocalAccountStore, LocalAccountStore>();
         services.AddScoped<OidcProviderStore>();
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<OidcBindingFlow>();
+        services.AddScoped<OidcBindingProtocol>();
+        services.AddSingleton<OidcPublicEndpoints>();
+        services.AddHttpClient(OidcBindingProtocol.BackchannelClient, client => client.Timeout = TimeSpan.FromSeconds(20))
+            .ConfigurePrimaryHttpMessageHandler(() => new OidcPublicBackchannel())
+            .RemoveAllLoggers();
         services.AddDataProtection()
             .SetApplicationName("Elf")
             .PersistKeysToDbContext<ElfDbContext>();
@@ -50,5 +58,10 @@ public static class ServiceCollectionExtensions
         options.AccessDeniedPath = "/auth/accessdenied";
         options.LoginPath = "/auth/signin";
         options.LogoutPath = "/auth/signout";
+        options.Events.OnSigningOut = context =>
+        {
+            context.HttpContext.RequestServices.GetRequiredService<OidcBindingFlow>().Cancel(context.HttpContext.User);
+            return Task.CompletedTask;
+        };
     }
 }

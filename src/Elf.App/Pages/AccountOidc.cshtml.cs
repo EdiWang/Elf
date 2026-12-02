@@ -1,0 +1,185 @@
+#nullable enable
+using Elf.App.Auth;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http.Extensions;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using System.ComponentModel.DataAnnotations;
+using System.Security.Cryptography;
+
+namespace Elf.App.Pages;
+
+[Authorize(Policy = ElfAuthorizationPolicies.Admin)]
+[EnableRateLimiting(ElfRateLimitPolicies.Auth)]
+[ResponseCache(Location = ResponseCacheLocation.None, NoStore = true)]
+public sealed class AccountOidcModel(
+    ILocalAccountStore accounts,
+    ILocalAccountPasswordService passwords,
+    ILocalAccountTotpService totp,
+    IOptions<AuthenticationSettings> authentication,
+    OidcProviderStore store,
+    OidcBindingFlow flow,
+    OidcBindingProtocol protocol,
+    ILogger<AccountOidcModel> logger) : PageModel
+{
+    [BindProperty] public Guid? Revision { get; set; }
+    [BindProperty] public Guid? AttemptId { get; set; }
+    [BindProperty] public string? DisplayName { get; set; }
+    [BindProperty] public string? Authority { get; set; }
+    [BindProperty] public string? ClientId { get; set; }
+    [BindProperty] public string? ClientSecret { get; set; }
+    [BindProperty] public string? CurrentPassword { get; set; }
+    [BindProperty] public string? AuthenticatorCode { get; set; }
+    [BindProperty] public bool ConfirmDelete { get; set; }
+
+    public OidcProviderSettings? Settings { get; private set; }
+    public OidcBindingIdentity? PendingIdentity { get; private set; }
+    public bool CanManage { get; private set; }
+    public bool RequireTotp { get; private set; }
+    public string CallbackUrl => UriHelper.BuildAbsolute("https", Request.Host, Request.PathBase, OidcBindingFlow.CallbackPath);
+    private CancellationToken Ct => HttpContext.RequestAborted;
+
+    public async Task OnGetAsync(bool bindingFailed = false)
+    {
+        if (bindingFailed)
+            ModelState.AddModelError(string.Empty, "The binding could not be completed. Check the provider settings and try again.");
+
+        await LoadAsync();
+    }
+
+    public Task<IActionResult> OnPostSaveAsync() =>
+        ChangeAsync(account => store.SaveAsync(account.Id, Revision, DisplayName, Authority, ClientId, ClientSecret, Ct));
+
+    public async Task<IActionResult> OnPostBindAsync()
+    {
+        var account = await VerifyAsync();
+        if (account is null) return await ShowErrorAsync();
+
+        var settings = await store.ReadAsync(account.Id, Ct);
+        if (settings is not { AccountLabel: null } || settings.Revision != Revision)
+            return await ShowErrorAsync("The provider settings changed. Review the current settings and try again.");
+
+        if (!Request.IsHttps)
+            return await ShowErrorAsync("Open Elf over HTTPS to bind an external account.");
+
+        return await protocol.StartAsync(HttpContext, account, settings.Revision)
+            ? new EmptyResult()
+            : await ShowErrorAsync("The provider could not start binding. Check its settings and client secret, then try again.");
+    }
+
+    public async Task<IActionResult> OnPostConfirmAsync()
+    {
+        var account = await accounts.GetAsync(Ct);
+        var attempt = account is not null ? flow.Read(User, account) : null;
+        if (!ModelState.IsValid || attempt?.Identity is not { } identity || attempt.Id != AttemptId ||
+            attempt.ProviderRevision != Revision || !flow.Clear(attempt))
+        {
+            return await ShowErrorAsync("The binding request expired or changed. Start binding again.");
+        }
+
+        return await ApplyChangeAsync(() => store.BindAsync(
+            attempt.AccountId, attempt.ProviderRevision, identity.Issuer, identity.Subject, identity.Label, Ct));
+    }
+
+    public async Task<IActionResult> OnPostCancelAsync()
+    {
+        var account = await accounts.GetAsync(Ct);
+        var attempt = account is not null ? flow.Read(User, account) : null;
+        if (attempt is not null && attempt.Id == AttemptId) flow.Clear(attempt);
+        return RedirectToPage();
+    }
+
+    public Task<IActionResult> OnPostUnbindAsync() =>
+        Revision is { } revision
+            ? ChangeAsync(account => store.UnbindAsync(account.Id, revision, Ct))
+            : ShowErrorAsync("Review the current settings and try again.");
+
+    public Task<IActionResult> OnPostDeleteAsync() =>
+        ConfirmDelete && Revision is { } revision
+            ? ChangeAsync(account => store.DeleteAsync(account.Id, revision, Ct))
+            : ShowErrorAsync("Confirm deletion before removing the provider.");
+
+    private async Task<IActionResult> ChangeAsync(Func<LocalAccountSettings, Task> change)
+    {
+        var account = await VerifyAsync();
+        if (account is null) return await ShowErrorAsync();
+
+        return await ApplyChangeAsync(async () =>
+        {
+            await change(account);
+            flow.Cancel(User);
+        });
+    }
+
+    private async Task<IActionResult> ApplyChangeAsync(Func<Task> change)
+    {
+        try
+        {
+            await change();
+            return RedirectToPage();
+        }
+        catch (ValidationException exception)
+        {
+            return await ShowErrorAsync(exception.Message);
+        }
+        catch (Exception exception) when (exception is DbUpdateException or CryptographicException)
+        {
+            logger.LogWarning("The OIDC settings change could not be saved ({ErrorType}).", exception.GetType().Name);
+            return await ShowErrorAsync("The change could not be saved. Review the current settings and try again.");
+        }
+    }
+
+    private async Task<LocalAccountSettings?> VerifyAsync()
+    {
+        var account = await accounts.GetAsync(Ct);
+        if (account is null || !OidcBindingFlow.HasSession(User, account))
+        {
+            ModelState.AddModelError(string.Empty, "Sign in again to manage your provider.");
+            return null;
+        }
+
+        var verified = ModelState.IsValid && CurrentPassword is { Length: >= 8 and <= 128 } &&
+            passwords.VerifyPassword(account, CurrentPassword) &&
+            (!NeedsTotp(account) || account.IsTotpConfigured && AuthenticatorCode is { Length: <= 16 } &&
+                totp.VerifyCode(account.TotpSecret, AuthenticatorCode));
+        if (verified) return account;
+
+        ModelState.Clear();
+        ModelState.AddModelError(string.Empty, "Verify your local password and applicable authenticator code.");
+        return null;
+    }
+
+    private async Task<IActionResult> ShowErrorAsync(string? message = null)
+    {
+        if (message is not null)
+        {
+            ModelState.Clear();
+            ModelState.AddModelError(string.Empty, message);
+        }
+        ClientSecret = CurrentPassword = AuthenticatorCode = null;
+        await LoadAsync();
+        return Page();
+    }
+
+    private async Task LoadAsync()
+    {
+        AttemptId = null;
+        var account = await accounts.GetAsync(Ct);
+        CanManage = account is not null && OidcBindingFlow.HasSession(User, account);
+        if (!CanManage) return;
+
+        RequireTotp = NeedsTotp(account!);
+        Settings = await store.ReadAsync(account!.Id, Ct);
+        var attempt = flow.Read(User, account);
+        if (Settings is { AccountLabel: null } && attempt is not null && Settings.Revision == attempt.ProviderRevision)
+        {
+            AttemptId = attempt.Id;
+            PendingIdentity = attempt.Identity;
+        }
+    }
+
+    private bool NeedsTotp(LocalAccountSettings account) => authentication.Value.Totp.Enabled || account.IsTotpConfigured;
+}

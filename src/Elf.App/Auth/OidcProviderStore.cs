@@ -7,7 +7,7 @@ using System.Security.Cryptography;
 
 namespace Elf.App.Auth;
 
-internal sealed record OidcProviderSettings(
+public sealed record OidcProviderSettings(
     Guid Revision, string DisplayName, string Authority, string ClientId, string? AccountLabel);
 
 internal sealed class OidcProviderCredentials(string authority, string clientId, string clientSecret)
@@ -17,7 +17,7 @@ internal sealed class OidcProviderCredentials(string authority, string clientId,
     public string ClientSecret { get; } = clientSecret;
 }
 
-internal sealed class OidcProviderStore(ElfDbContext dbContext, IDataProtectionProvider dataProtection)
+public sealed class OidcProviderStore(ElfDbContext dbContext, IDataProtectionProvider dataProtection)
 {
     private readonly IDataProtector _protector = dataProtection.CreateProtector("Elf.OidcClientSecret.v1");
 
@@ -28,7 +28,7 @@ internal sealed class OidcProviderStore(ElfDbContext dbContext, IDataProtectionP
                 row.Revision, row.DisplayName, row.Authority, row.ClientId, row.AccountLabel))
             .SingleOrDefaultAsync(ct);
 
-    public async Task<OidcProviderCredentials?> ReadCredentialsAsync(Guid accountId, Guid revision, CancellationToken ct)
+    internal async Task<OidcProviderCredentials?> ReadCredentialsAsync(Guid accountId, Guid revision, CancellationToken ct)
     {
         var row = await dbContext.OidcProvider.AsNoTracking().SingleOrDefaultAsync(
             row => row.LocalAccountId == accountId && row.Revision == revision, ct);
@@ -175,9 +175,6 @@ internal sealed class OidcProviderStore(ElfDbContext dbContext, IDataProtectionP
     private static bool IsHttpsEndpoint(string? value) =>
         value is { Length: <= OidcProviderEntity.EndpointLimit } &&
         Uri.TryCreate(value, UriKind.Absolute, out var uri) &&
-        uri.Scheme == Uri.UriSchemeHttps &&
-        !uri.IsLoopback &&
-        uri.UserInfo.Length == 0 &&
-        uri.Query.Length == 0 &&
-        uri.Fragment.Length == 0;
+        OidcPublicEndpoints.IsPublicHttpsUri(uri) &&
+        uri.Query.Length == 0;
 }

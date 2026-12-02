@@ -33,7 +33,7 @@
                 </span>
             </fluent-tree-item>
         </fluent-tree-item>
-        <fluent-tree-item empty size="medium" tabindex="-1" onclick="location.href='@accountPageUrl'" @(currentPage is "/Account" ? "selected" : null)>
+        <fluent-tree-item empty size="medium" tabindex="-1" onclick="location.href='@accountPageUrl'" @(currentPage is "/Account" or "/AccountOidc" ? "selected" : null)>
             <span class="tree-link">
                 <i class="bi bi-person-gear tree-link__icon" aria-hidden="true"></i>
                 <span class="tree-link__label">Account</span>

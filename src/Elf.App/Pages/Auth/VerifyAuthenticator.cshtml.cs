@@ -54,16 +54,16 @@ public class VerifyAuthenticatorModel(
         }
 
         await HttpContext.SignOutAsync(ElfAuthSchemes.LocalAccountTwoFactor);
-        await SignInAdminAsync(account.Username);
+        await SignInAdminAsync(account);
 
         logger.LogInformation("Authentication success for local account '{Username}'", account.Username);
 
         return RedirectToPage("/Index");
     }
 
-    private async Task SignInAdminAsync(string username)
+    private async Task SignInAdminAsync(LocalAccountSettings account)
     {
-        var principal = LocalAccountPrincipalFactory.Create(username, ElfAuthSchemes.Local);
+        var principal = LocalAccountPrincipalFactory.CreateSession(account);
         await HttpContext.SignInAsync(ElfAuthSchemes.Local, principal);
     }
 }

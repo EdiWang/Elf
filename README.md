@@ -162,7 +162,15 @@ Before starting this version against an existing database, stop Elf, back up its
 
 The upgrade adds a stable account ID to `ElfConfiguration` and leaves the stored password hash and TOTP settings intact. Sign in again after the first upgrade from a host-local key ring.
 
-Keep `DataProtectionKeys` and `OidcProvider` with the database when backing up or restoring Elf. The key ring protects sign-in cookies, antiforgery tokens, and OIDC client secrets. Restrict access to the database and its backups and use encryption at rest for both. The same backup should include both the encrypted credentials and their keys. If the keys are lost, restore the matching key ring if available. With a replacement key ring, sign in with the local password and TOTP again, then save the provider's client secret again once provider management is available.
+Keep `DataProtectionKeys` and `OidcProvider` with the database when backing up or restoring Elf. The key ring protects sign-in cookies, antiforgery tokens, and OIDC client secrets. Restrict access to the database and its backups and use encryption at rest for both. The same backup should include both the encrypted credentials and their keys. If the keys are lost, restore the matching key ring if available. With a replacement key ring, sign in with the local password and TOTP again, then save the provider's client secret again in Account.
+
+#### Bind an OpenID Connect Provider
+
+In **Account → Manage third-party sign-in**, copy the HTTPS callback URL and register it with the provider. For example, register `https://elf.example.com/admin/signin-oidc`. Use a public HTTPS provider that supports authorization code flow with PKCE.
+
+Save the provider's display name, authority, client ID, and client secret. Select **Start binding**, authenticate at the provider, and check the external identity before selecting **Confirm binding**. Provider changes and the start of a binding require the local password and applicable authenticator code.
+
+Enter the replacement client secret and save to rotate it. To change the authority or client ID, first unbind the external account. Unbinding retains the provider configuration. Deleting the provider removes both its settings and binding.
 
 ### Deployment Topology
 

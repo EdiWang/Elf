@@ -309,7 +309,6 @@ public class AdminAuthorizationIntegrationTests
 
     [Theory]
     [InlineData("/admin/auth/identity")]
-    [InlineData("/admin/signin-oidc")]
     [InlineData("/admin/signout-callback-oidc")]
     public async Task LegacyOidcEndpoints_AreNotMapped(string path)
     {
@@ -634,7 +633,7 @@ public class AdminAuthorizationIntegrationTests
         Assert.Equal(firstKey, secondKey);
     }
 
-    private static WebApplicationFactory<Program> CreateFactory(
+    internal static WebApplicationFactory<Program> CreateFactory(
         IReadOnlyDictionary<string, string> settings = null,
         Action<IServiceCollection> configureTestServices = null) =>
         new WebApplicationFactory<Program>()

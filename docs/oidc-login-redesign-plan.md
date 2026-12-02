@@ -1,6 +1,6 @@
 # Elf Local Account and OIDC Sign-In Redesign
 
-B0 and B1 have been accepted. B2 is awaiting acceptance. B3–B5 are pending. Last updated December 2, 2026 (Asia/Taipei).
+B0, B1, and B2 have been accepted. B3 is awaiting acceptance. B4–B5 are pending. Last updated December 2, 2026 (Asia/Taipei).
 
 ## Confirmed requirements
 
@@ -42,8 +42,8 @@ B0 and B1 have been accepted. B2 is awaiting acceptance. B3–B5 are pending. La
 | --- | --- | --- | --- | --- |
 | B0 Baseline | Accepted | 234 passed, 0 failed, 0 skipped. Real-database HTTP checks passed on SQL Server LocalDB and PostgreSQL. | `docs: translate delivery plans and record B0 acceptance` | Accepted on December 2, 2026 |
 | B1 Local sign-in and legacy mode removal | Accepted | 216 passed, 0 failed, 0 skipped. PostgreSQL HTTP, Edge sign-in and Account navigation, and Compose checks passed. | `cea6b28a` | Accepted on December 2, 2026 |
-| B2 Provider settings and key persistence | Awaiting acceptance | 223 passed, 0 failed, 0 skipped. SQL Server and PostgreSQL passed fresh installs, repeated upgrades, native backup restores, and key loss recovery. | `auth: persist OIDC provider settings and protection keys` | Wait for B2 acceptance |
-| B3 Settings and binding | Pending | Pending | Pending | Wait for B2 acceptance |
+| B2 Provider settings and key persistence | Accepted | 223 passed, 0 failed, 0 skipped. SQL Server and PostgreSQL passed fresh installs, repeated upgrades, native backup restores, and key loss recovery. | `c514d06b` | Accepted on December 2, 2026 |
+| B3 Settings and binding | Awaiting acceptance | 250 passed, 0 failed, 0 skipped. HTTPS browser binding lifecycle and synthetic-provider integration passed. | `auth: add OIDC provider management and binding` | Wait for B3 acceptance |
 | B4 Third-party sign-in and session revocation | Pending | Pending | Pending | Wait for B3 acceptance |
 | B5 Upgrade and release rehearsal | Pending | Pending | Pending | Wait for B4 acceptance |
 
@@ -102,6 +102,14 @@ Browser interaction, a live provider, proxied HTTPS callbacks, the release image
 - Use the ASP.NET Core OIDC handler with authorization code flow and PKCE. Validate signature, issuer, audience, state, nonce, and correlation. Allow public HTTPS endpoints for discovery, signing keys, token exchange, and the authorization redirect. Validate the network destination and exclude private, loopback, link-local, and other reserved addresses, including after DNS or redirect changes. [ASP.NET Core OIDC web authentication](https://learn.microsoft.com/en-us/aspnet/core/security/authentication/configure-oidc-web-authentication?view=aspnetcore-10.0)
 - Tie binding proof to the local account, initiating session, and configuration revision, with an expiration. Let the callback create a pending identity for review. Save the binding only via an explicit antiforgery-protected POST and clear the temporary state. Keep the binding callback separate from Admin session issuance. Protect management submissions with antiforgery and rate limiting. Keep secret fields blank after errors.
 - **Acceptance.** A disposable browser and test provider cover configuration, local verification, binding confirmation, unbinding, rotation, and deletion. Check incorrect credentials or TOTP, version conflicts, cancellation, expiry, repeated confirmation, incorrect sessions, missing antiforgery, invalid callbacks, and endpoint restrictions. Verify keyboard operation, focus, field names, and error feedback. The sign-in button opens in B4.
+
+### B3 evidence
+
+- **Account → Manage third-party sign-in** opens `/admin/Account/Oidc`. It shows a copyable HTTPS callback and lets the administrator save or rotate the provider settings, start binding, review the validated label, issuer and subject, confirm, cancel, unbind, and explicitly confirm deletion. Changes and starting a binding require the local password and TOTP when required or enrolled.
+- Binding uses the ASP.NET Core authorization code handler with PKCE and validates signed ID tokens. The callback stages a review for the initiating local account, session, account credentials, and provider revision. Confirmation consumes the review via an antiforgery-protected POST. Signing out discards the active attempt. The attempt expires after ten minutes and is held in process memory, so a host restart requires a new binding attempt.
+- The production backchannel accepts public HTTPS destinations, validates DNS before connecting to the resolved addresses, and disables outbound redirects and proxy use. The authorization endpoint is also checked before the browser redirect. The management page uses the request host and path base and requires HTTPS for the binding round trip.
+- `dotnet test src/Elf.slnx` passed 250 tests with 0 failures or skips (142 Elf.App, 84 Elf.Shared, and 24 Elf.TokenGenerator). Integration tests with a synthetic provider exercise discovery, signed ID tokens, PKCE, confirmation and replay handling, wrong password or TOTP, missing antiforgery, cancellation, expiration, sign-out, another session, configuration changes, and rejected state, issuer, audience, nonce, and signature. Transport tests cover rejection of unsuitable destinations.
+- Playwright CLI drove Edge against an isolated HTTPS Kestrel host with a synthetic provider. The browser completed local password and TOTP sign-in, keyboard navigation from Account, callback copy, the binding review and its initial focus, confirmation, rotation, unbinding, and deletion. Secret fields stayed blank after save. The desktop view and a 390-pixel viewport fit without horizontal overflow, and the browser reported zero errors or warnings. The live provider and production reverse proxy are verified in later batches.
 
 ## B4 Add third-party sign-in and session revocation
 

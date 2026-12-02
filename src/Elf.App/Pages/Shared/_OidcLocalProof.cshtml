@@ -1,0 +1,12 @@
+@model (string Id, bool RequireTotp)
+
+<div class="form-grid two-even">
+    <fluent-text-input id="@(Model.Id + "-password")" name="CurrentPassword" type="password"
+                       minlength="8" maxlength="128" autocomplete="current-password" required>Current local password</fluent-text-input>
+    @if (Model.RequireTotp)
+    {
+        <fluent-text-input id="@(Model.Id + "-code")" name="AuthenticatorCode" type="text"
+                           inputmode="numeric" minlength="6" maxlength="6" pattern="[0-9]{6}"
+                           autocomplete="one-time-code" required>Authenticator code</fluent-text-input>
+    }
+</div>
