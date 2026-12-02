@@ -39,7 +39,12 @@ public class LocalAccountStore(
 
         try
         {
-            return JsonSerializer.Deserialize<LocalAccountSettings>(entity.CfgValue, JsonOptions);
+            var account = JsonSerializer.Deserialize<LocalAccountSettings>(entity.CfgValue, JsonOptions);
+            if (account is not null)
+            {
+                account.Id = entity.LocalAccountId;
+            }
+            return account;
         }
         catch (JsonException ex)
         {
@@ -103,5 +108,6 @@ public class LocalAccountStore(
         entity.LastModifiedTimeUtc = DateTime.UtcNow;
 
         await dbContext.SaveChangesAsync(ct);
+        account.Id = entity.LocalAccountId;
     }
 }

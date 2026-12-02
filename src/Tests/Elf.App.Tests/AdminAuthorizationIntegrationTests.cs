@@ -10,6 +10,8 @@ using LiteBus.Queries.Abstractions;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.DataProtection.KeyManagement;
+using Microsoft.AspNetCore.DataProtection.Repositories;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -22,11 +24,13 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Moq;
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
 using System.Reflection;
 using System.Security.Claims;
 using System.Text.RegularExpressions;
+using System.Xml.Linq;
 
 namespace Elf.App.Tests;
 
@@ -649,6 +653,8 @@ public class AdminAuthorizationIntegrationTests
                 builder.ConfigureTestServices(services =>
                 {
                     UseSuccessfulStartupInitializer(services);
+                    services.PostConfigure<KeyManagementOptions>(options =>
+                        options.XmlRepository = new TestKeyRepository());
                     services.RemoveAll<IQueryMediator>();
                     services.AddSingleton<TestQueryMediator>();
                     services.AddSingleton<IQueryMediator>(serviceProvider =>
@@ -677,6 +683,15 @@ public class AdminAuthorizationIntegrationTests
     {
         public Task<InitStartUpResult> InitStartUpAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult(InitStartUpResult.Success);
+    }
+
+    private sealed class TestKeyRepository : IXmlRepository
+    {
+        private readonly ConcurrentBag<XElement> _keys = [];
+
+        public IReadOnlyCollection<XElement> GetAllElements() => _keys.ToArray();
+
+        public void StoreElement(XElement element, string friendlyName) => _keys.Add(element);
     }
 
     private sealed class TestQueryMediator : IQueryMediator

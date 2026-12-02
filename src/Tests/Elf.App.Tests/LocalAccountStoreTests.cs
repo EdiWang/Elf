@@ -38,6 +38,8 @@ public class LocalAccountStoreTests
         var entity = Assert.Single(await dbContext.ElfConfiguration.ToListAsync(TestContext.Current.CancellationToken));
         Assert.Equal(LocalAccountStore.ConfigurationKey, entity.CfgKey);
         Assert.NotNull(entity.LastModifiedTimeUtc);
+        Assert.NotEqual(Guid.Empty, account.Id);
+        Assert.Equal(entity.LocalAccountId, account.Id);
 
         var savedAccount = JsonSerializer.Deserialize<LocalAccountSettings>(
             entity.CfgValue,
@@ -48,7 +50,29 @@ public class LocalAccountStoreTests
         Assert.Equal("hash", savedAccount.PasswordHash);
         Assert.Equal("ABCDEF234567", savedAccount.TotpSecret);
         Assert.True(savedAccount.IsTotpEnabled);
+        Assert.Equal(Guid.Empty, savedAccount.Id);
         Assert.DoesNotContain("isTotpConfigured", entity.CfgValue);
+    }
+
+    [Fact]
+    public async Task SaveAsync_PreservesTheRecordIdWhenCredentialsChange()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var dbContext = CreateDbContext();
+        var store = CreateStore(dbContext);
+        var account = new LocalAccountSettings { Username = "original", PasswordHash = "original-hash" };
+        await store.SaveAsync(account, ct);
+        var id = account.Id;
+
+        account.Username = "renamed";
+        account.PasswordHash = "replacement-hash";
+        await store.SaveAsync(account, ct);
+
+        var stored = await store.GetAsync(ct);
+        Assert.NotNull(stored);
+        Assert.Equal(id, stored.Id);
+        Assert.Equal("renamed", stored.Username);
+        Assert.Equal("replacement-hash", stored.PasswordHash);
     }
 
     [Fact]

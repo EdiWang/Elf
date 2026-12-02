@@ -20,6 +20,7 @@
 	</ItemGroup>
 
 	<ItemGroup>
+	  <InternalsVisibleTo Include="Elf.App.Tests" />
 	  <ProjectReference Include="..\Elf.Data\Elf.Data.csproj" />
 	  <ProjectReference Include="..\Elf.Shared\Elf.Shared.csproj" />
 	  <ProjectReference Include="..\Elf.TokenGenerator\Elf.TokenGenerator.csproj" />

@@ -1,4 +1,6 @@
+using Elf.Data;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.DataProtection;
 
 namespace Elf.App.Auth;
 
@@ -12,6 +14,10 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<ILocalAccountPasswordService, LocalAccountPasswordService>();
         services.AddSingleton<ILocalAccountTotpService, LocalAccountTotpService>();
         services.AddScoped<ILocalAccountStore, LocalAccountStore>();
+        services.AddScoped<OidcProviderStore>();
+        services.AddDataProtection()
+            .SetApplicationName("Elf")
+            .PersistKeysToDbContext<ElfDbContext>();
 
         // The new scheme uses a separate protection purpose from the former shared cookie.
         services.AddAuthentication(ElfAuthSchemes.Local)

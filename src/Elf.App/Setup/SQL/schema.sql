@@ -106,9 +106,34 @@ CREATE TABLE [dbo].[ElfConfiguration](
 	[CfgKey] [varchar](64) NOT NULL,
 	[CfgValue] [nvarchar](max) NULL,
 	[LastModifiedTimeUtc] [datetime] NULL,
+	[LocalAccountId] uniqueidentifier NOT NULL CONSTRAINT [DF_ElfConfiguration_LocalAccountId] DEFAULT NEWID(),
+ CONSTRAINT [AK_ElfConfiguration_LocalAccountId] UNIQUE ([LocalAccountId]),
  CONSTRAINT [PK_ElfConfiguration_CfgKey] PRIMARY KEY CLUSTERED 
 (
 	[CfgKey] ASC
 )WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, IGNORE_DUP_KEY = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON, OPTIMIZE_FOR_SEQUENTIAL_KEY = OFF) ON [PRIMARY]
 ) ON [PRIMARY] TEXTIMAGE_ON [PRIMARY]
+GO
+CREATE TABLE dbo.DataProtectionKeys (
+    Id int IDENTITY(1, 1) NOT NULL CONSTRAINT PK_DataProtectionKeys PRIMARY KEY,
+    FriendlyName nvarchar(max) NULL,
+    Xml nvarchar(max) NULL
+);
+GO
+CREATE TABLE dbo.OidcProvider (
+    Id int NOT NULL CONSTRAINT PK_OidcProvider PRIMARY KEY,
+    LocalAccountId uniqueidentifier NOT NULL,
+    Revision uniqueidentifier NOT NULL,
+    DisplayName nvarchar(100) NOT NULL,
+    Authority nvarchar(500) NOT NULL,
+    ClientId nvarchar(500) NOT NULL,
+    ProtectedSecret nvarchar(max) NOT NULL,
+    Issuer nvarchar(500) NULL,
+    Subject nvarchar(255) NULL,
+    AccountLabel nvarchar(255) NULL,
+    SessionRevision uniqueidentifier NULL,
+    CONSTRAINT CK_OidcProvider_Slot CHECK (Id = 1),
+    CONSTRAINT FK_OidcProvider_ElfConfiguration_LocalAccountId
+        FOREIGN KEY (LocalAccountId) REFERENCES dbo.ElfConfiguration (LocalAccountId) ON DELETE CASCADE
+);
 GO

@@ -13,6 +13,8 @@ public class ElfConfigurationEntity
     public string CfgValue { get; set; }
 
     public DateTime? LastModifiedTimeUtc { get; set; }
+
+    public Guid LocalAccountId { get; init; } = Guid.NewGuid();
 }
 
 internal class ElfConfigurationEntityConfiguration(string providerName) : IEntityTypeConfiguration<ElfConfigurationEntity>
@@ -21,14 +23,17 @@ internal class ElfConfigurationEntityConfiguration(string providerName) : IEntit
     {
         builder.ToTable("ElfConfiguration");
         builder.Property(e => e.CfgKey).HasMaxLength(64).IsUnicode(false);
+        builder.HasAlternateKey(e => e.LocalAccountId);
 
         if (EfProviderNames.IsSqlServer(providerName))
         {
             builder.Property(e => e.LastModifiedTimeUtc).HasColumnType("datetime");
+            builder.Property(e => e.LocalAccountId).HasDefaultValueSql("NEWID()");
         }
         else if (EfProviderNames.IsPostgreSql(providerName))
         {
             builder.Property(e => e.LastModifiedTimeUtc).HasColumnType("timestamp with time zone");
+            builder.Property(e => e.LocalAccountId).HasDefaultValueSql("gen_random_uuid()");
         }
     }
 }

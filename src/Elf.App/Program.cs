@@ -38,7 +38,8 @@ public class Program
 
         var app = builder.Build();
 
-        await app.InitStartUp();
+        if (!await app.InitStartUp()) return;
+
         ConfigureMiddleware(app);
 
         app.Run();

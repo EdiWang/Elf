@@ -16,7 +16,8 @@ public class StartUpInitializer(
     IDatabaseSchemaRunner schemaRunner
     ) : IStartUpInitializer
 {
-    private static readonly string[] RequiredTables = ["Link", "LinkTag", "LinkTracking", "Tag", "ElfConfiguration"];
+    private static readonly string[] OidcTables = ["DataProtectionKeys", "OidcProvider"];
+    private static readonly string[] RequiredTables = ["Link", "LinkTag", "LinkTracking", "Tag", "ElfConfiguration", .. OidcTables];
 
     public async Task<InitStartUpResult> InitStartUpAsync(CancellationToken cancellationToken = default)
     {
@@ -75,6 +76,12 @@ public class StartUpInitializer(
                 return InitStartUpResult.Success;
             }
 
+            if (missingTables.All(OidcTables.Contains))
+            {
+                logger.LogError("Database requires the OIDC storage upgrade. Missing tables: {MissingTables}", string.Join(", ", missingTables));
+                return InitStartUpResult.FailedDatabaseMigration;
+            }
+
             logger.LogError("Database is in an inconsistent state. Missing tables: {MissingTables}",
                 string.Join(", ", missingTables));
             throw new InvalidOperationException(
@@ -97,15 +104,13 @@ public class StartUpInitializer(
     private async Task<List<string>> GetExistingTablesAsync(CancellationToken cancellationToken)
     {
         var tableNames = string.Join(", ", RequiredTables.Select(tableName => $"'{tableName.Replace("'", "''")}'"));
-        var schemaFilter = databaseOptions.Provider == ElfDatabaseProvider.PostgreSql
-            ? "AND TABLE_SCHEMA = 'public'"
-            : string.Empty;
+        var schema = databaseOptions.Provider == ElfDatabaseProvider.PostgreSql ? "public" : "dbo";
         var sql = $"""
             SELECT TABLE_NAME
             FROM INFORMATION_SCHEMA.TABLES
             WHERE TABLE_TYPE = 'BASE TABLE'
             AND TABLE_NAME IN ({tableNames})
-            {schemaFilter}
+            AND TABLE_SCHEMA = '{schema}'
             """;
 
         var connection = dbContext.Database.GetDbConnection();

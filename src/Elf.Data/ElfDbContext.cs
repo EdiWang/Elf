@@ -1,8 +1,9 @@
+using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 
 namespace Elf.Data;
 
-public class ElfDbContext : DbContext
+public class ElfDbContext : DbContext, IDataProtectionKeyContext
 {
     public ElfDbContext()
     {
@@ -22,6 +23,9 @@ public class ElfDbContext : DbContext
     public virtual DbSet<LinkTrackingEntity> LinkTracking { get; set; }
 
     public virtual DbSet<ElfConfigurationEntity> ElfConfiguration { get; set; }
+    public DbSet<DataProtectionKey> DataProtectionKeys { get; set; }
+    public DbSet<OidcProviderEntity> OidcProvider { get; set; }
+
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -31,6 +35,7 @@ public class ElfDbContext : DbContext
         modelBuilder.ApplyConfiguration(new TagEntityConfiguration());
         modelBuilder.ApplyConfiguration(new LinkTrackingEntityConfiguration(providerName));
         modelBuilder.ApplyConfiguration(new ElfConfigurationEntityConfiguration(providerName));
+        modelBuilder.ApplyConfiguration(new OidcProviderEntityConfiguration(providerName));
 
         modelBuilder
             .Entity<LinkEntity>()

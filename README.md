@@ -151,7 +151,18 @@ Keep the `/admin` path prefix when proxying. Bind the application port to loopba
 
 If you still have a valid Admin session, use the Account page to reset the authenticator. This signs out the current session and forces TOTP setup on the next password login.
 
-If all authenticator access is lost, stop Admin, configure a temporary strong `Authentication__Local__BootstrapPassword`, and remove the `LocalAccount` row from `ElfConfiguration`. Restart Admin and sign in with the bootstrap account to create a new password hash and TOTP secret. Back up the database first; this resets only the local Admin account record.
+If all authenticator access is lost, stop Elf and back up the database. Configure a temporary strong `Authentication__Local__BootstrapPassword` and remove the `LocalAccount` row from `ElfConfiguration`. This also removes any OIDC provider settings and binding associated with that account. Restart Elf, sign in with the bootstrap credentials, and complete TOTP setup for the replacement account.
+
+#### Authentication Storage Upgrade
+
+Before starting this version against an existing database, stop Elf, back up its database, and run the script for your provider. The scripts are repeatable. New installations initialize the schema on first startup.
+
+- [SQL Server upgrade](docs/upgrade-oidc-storage.sql)
+- [PostgreSQL upgrade](docs/upgrade-oidc-storage.postgresql.sql)
+
+The upgrade adds a stable account ID to `ElfConfiguration` and leaves the stored password hash and TOTP settings intact. Sign in again after the first upgrade from a host-local key ring.
+
+Keep `DataProtectionKeys` and `OidcProvider` with the database when backing up or restoring Elf. The key ring protects sign-in cookies, antiforgery tokens, and OIDC client secrets. Restrict access to the database and its backups and use encryption at rest for both. The same backup should include both the encrypted credentials and their keys. If the keys are lost, restore the matching key ring if available. With a replacement key ring, sign in with the local password and TOTP again, then save the provider's client secret again once provider management is available.
 
 ### Deployment Topology
 
