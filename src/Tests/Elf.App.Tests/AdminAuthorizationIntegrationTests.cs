@@ -7,7 +7,8 @@ using Elf.App.Setup;
 using Elf.Data;
 using LiteBus.Messaging.Abstractions;
 using LiteBus.Queries.Abstractions;
-using Microsoft.AspNetCore.Authentication.OpenIdConnect;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -17,15 +18,14 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.TestHost;
-using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.IdentityModel.Protocols;
-using Microsoft.IdentityModel.Protocols.OpenIdConnect;
+using Microsoft.Extensions.Options;
 using Moq;
 using System.Net;
 using System.Net.Http.Json;
 using System.Reflection;
+using System.Security.Claims;
 using System.Text.RegularExpressions;
 
 namespace Elf.App.Tests;
@@ -35,9 +35,9 @@ public class AdminAuthorizationIntegrationTests
     [Theory]
     [InlineData("/admin")]
     [InlineData("/admin/")]
-    public async Task Home_WhenLocalProviderAndAnonymous_RedirectsToAdminSignIn(string path)
+    public async Task Home_WhenAnonymous_RedirectsToAdminSignIn(string path)
     {
-        using var factory = CreateFactory(AuthenticationProvider.Local);
+        using var factory = CreateFactory();
         using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
         {
             AllowAutoRedirect = false
@@ -50,9 +50,9 @@ public class AdminAuthorizationIntegrationTests
     }
 
     [Fact]
-    public async Task Api_WhenLocalProviderAndAnonymous_IsUnauthorized()
+    public async Task Api_WhenAnonymous_IsUnauthorized()
     {
-        using var factory = CreateFactory(AuthenticationProvider.Local);
+        using var factory = CreateFactory();
         using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
         {
             AllowAutoRedirect = false
@@ -66,9 +66,9 @@ public class AdminAuthorizationIntegrationTests
     }
 
     [Fact]
-    public async Task AuthSignIn_WhenLocalProviderAndAnonymous_IsAllowed()
+    public async Task AuthSignIn_WhenAnonymous_IsAllowed()
     {
-        using var factory = CreateFactory(AuthenticationProvider.Local);
+        using var factory = CreateFactory();
         using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
         {
             AllowAutoRedirect = false
@@ -82,7 +82,7 @@ public class AdminAuthorizationIntegrationTests
     [Fact]
     public async Task AccessDenied_WhenUnderAdminBasePath_ReturnsForbidden()
     {
-        using var factory = CreateFactory(AuthenticationProvider.External);
+        using var factory = CreateFactory();
         using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
         {
             AllowAutoRedirect = false
@@ -113,7 +113,7 @@ public class AdminAuthorizationIntegrationTests
         store.Setup(x => x.SaveAsync(It.IsAny<LocalAccountSettings>(), It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
 
-        using var factory = CreateFactory(AuthenticationProvider.Local, new Dictionary<string, string>
+        using var factory = CreateFactory(new Dictionary<string, string>
         {
             ["Authentication:Totp:Enabled"] = "true"
         }, configureTestServices: services =>
@@ -163,7 +163,7 @@ public class AdminAuthorizationIntegrationTests
     [Fact]
     public async Task AuthSignIn_WhenBrowsingRepeatedly_DoesNotConsumeSubmissionLimit()
     {
-        using var factory = CreateFactory(AuthenticationProvider.Local);
+        using var factory = CreateFactory();
         using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
         {
             AllowAutoRedirect = false
@@ -190,7 +190,7 @@ public class AdminAuthorizationIntegrationTests
     [Fact]
     public async Task AuthSignIn_WhenAuthRateLimitIsExceeded_ReturnsTooManyRequests()
     {
-        using var factory = CreateFactory(AuthenticationProvider.Local);
+        using var factory = CreateFactory();
         using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
         {
             AllowAutoRedirect = false
@@ -225,29 +225,15 @@ public class AdminAuthorizationIntegrationTests
     }
 
     [Fact]
-    public async Task Health_WhenLocalProviderAndAnonymous_IsAllowed()
+    public async Task Health_WhenAnonymous_IsAllowed()
     {
-        using var factory = CreateFactory(AuthenticationProvider.Local);
+        using var factory = CreateFactory();
         using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
         {
             AllowAutoRedirect = false
         });
 
         var response = await client.GetAsync("/health", TestContext.Current.CancellationToken);
-
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-    }
-
-    [Fact]
-    public async Task Home_WhenExternalProviderAndAnonymous_IsAllowed()
-    {
-        using var factory = CreateFactory(AuthenticationProvider.External);
-        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
-        {
-            AllowAutoRedirect = false
-        });
-
-        var response = await client.GetAsync("/admin", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
@@ -263,7 +249,7 @@ public class AdminAuthorizationIntegrationTests
     [InlineData("/lib/alpinejs/dist/module.esm.min.js")]
     public async Task LegacyRootAdminPaths_AreNotMapped(string path)
     {
-        using var factory = CreateFactory(AuthenticationProvider.External);
+        using var factory = CreateFactory();
         using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
         {
             AllowAutoRedirect = false
@@ -277,7 +263,7 @@ public class AdminAuthorizationIntegrationTests
     [Fact]
     public async Task AdminBasePath_ServesAssetsAndLeavesRootHealthAvailable()
     {
-        using var factory = CreateFactory(AuthenticationProvider.External);
+        using var factory = CreateFactory();
         using var client = factory.CreateClient();
 
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/admin/css/site.css", TestContext.Current.CancellationToken)).StatusCode);
@@ -290,28 +276,71 @@ public class AdminAuthorizationIntegrationTests
         Assert.Equal("DENY", rootHealth.Headers.GetValues("X-Frame-Options").Single());
     }
 
-    [Fact]
-    public async Task OpenIdConnectSignInAndSignOut_UseAdminCallbackPaths()
+    [Theory]
+    [InlineData("OpenIdConnect")]
+    [InlineData("External")]
+    public async Task LegacyModeSettings_StillRequireLocalAdminLogin(string legacyMode)
     {
-        using var factory = CreateOpenIdConnectFactory();
-        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
+        using var factory = CreateFactory(settings: new Dictionary<string, string>
         {
-            AllowAutoRedirect = false
+            ["Authentication:Provider"] = legacyMode,
+            ["Authentication:OpenIdConnect:Authority"] = "retired",
+            ["Authentication:OpenIdConnect:AllowedSubjects:0"] = "legacy-admin"
         });
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        var ct = TestContext.Current.CancellationToken;
 
-        var signIn = await client.GetAsync("/admin/auth/signin", TestContext.Current.CancellationToken);
-        var signInRedirect = QueryHelpers.ParseQuery(signIn.Headers.Location!.Query);
-        Assert.Equal("http://localhost/admin/signin-oidc", signInRedirect["redirect_uri"]);
+        var admin = await client.GetAsync("/admin/", ct);
+        Assert.Equal(HttpStatusCode.Redirect, admin.StatusCode);
+        Assert.Equal("/admin/auth/signin", admin.Headers.Location?.AbsolutePath);
 
-        var signOut = await client.GetAsync("/admin/auth/signout", TestContext.Current.CancellationToken);
-        var signOutRedirect = QueryHelpers.ParseQuery(signOut.Headers.Location!.Query);
-        Assert.Equal("http://localhost/admin/signout-callback-oidc", signOutRedirect["post_logout_redirect_uri"]);
+        var signIn = await client.GetAsync("/admin/auth/signin", ct);
+        Assert.Equal(HttpStatusCode.OK, signIn.StatusCode);
+        Assert.Contains("Sign in with your local administrator account.", await signIn.Content.ReadAsStringAsync(ct));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/admin/api/account", ct)).StatusCode);
+        var identity = await client.GetAsync("/admin/auth/me", ct);
+        Assert.Equal(HttpStatusCode.Redirect, identity.StatusCode);
+        Assert.Equal("/admin/auth/signin", identity.Headers.Location?.AbsolutePath);
+    }
+
+    [Theory]
+    [InlineData("/admin/auth/identity")]
+    [InlineData("/admin/signin-oidc")]
+    [InlineData("/admin/signout-callback-oidc")]
+    public async Task LegacyOidcEndpoints_AreNotMapped(string path)
+    {
+        using var factory = CreateFactory();
+        using var client = CreateAdminClient(factory, new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(path, TestContext.Current.CancellationToken)).StatusCode);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task LegacyCookie_EvenWithAnAdministratorClaim_CannotAuthorizeAdmin(bool useCurrentCookieName)
+    {
+        using var factory = CreateFactory(configureTestServices: services => services
+            .AddAuthentication().AddCookie(CookieAuthenticationDefaults.AuthenticationScheme));
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        var cookieOptions = factory.Services.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>();
+        var formerScheme = CookieAuthenticationDefaults.AuthenticationScheme;
+        var formerCookie = cookieOptions.Get(formerScheme);
+        var principal = new ClaimsPrincipal(new ClaimsIdentity(
+            [new Claim("sub", "legacy-admin"), new Claim(ClaimTypes.Role, "Administrator")], "oidc"));
+        var ticket = formerCookie.TicketDataFormat.Protect(new AuthenticationTicket(principal, formerScheme));
+        var cookieName = useCurrentCookieName ? cookieOptions.Get(ElfAuthSchemes.Local).Cookie.Name : formerCookie.Cookie.Name;
+        client.DefaultRequestHeaders.Add("Cookie", $"{cookieName}={ticket}");
+
+        var response = await client.GetAsync("/admin/api/account", TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
     [Fact]
-    public async Task AdminAndIdentityEndpoints_UseExpectedAuthorizationPolicies()
+    public async Task AdminEndpoints_UseAdminAuthorizationPolicy()
     {
-        using var factory = CreateFactory(AuthenticationProvider.External);
+        using var factory = CreateFactory();
         using var client = factory.CreateClient();
         await client.GetAsync("/health", TestContext.Current.CancellationToken);
         var endpoints = factory.Services
@@ -326,20 +355,18 @@ public class AdminAuthorizationIntegrationTests
         var adminPolicy = Assert.Single(adminAuthorizeData);
         Assert.Equal(ElfAuthorizationPolicies.Admin, adminPolicy.Policy);
 
-        var identityEndpoint = Assert.Single(endpoints, candidate =>
-            candidate.Metadata.GetMetadata<ControllerActionDescriptor>()?.ActionName ==
-            nameof(AuthController.Identity));
-        var identityAuthorizeData = identityEndpoint.Metadata.GetOrderedMetadata<IAuthorizeData>();
-
-        var identityPolicy = Assert.Single(identityAuthorizeData);
-        Assert.Null(identityPolicy.Policy);
+        var meEndpoint = Assert.Single(endpoints, candidate =>
+            candidate.Metadata.GetMetadata<ControllerActionDescriptor>()?.ControllerTypeInfo.AsType() == typeof(AuthController) &&
+            candidate.Metadata.GetMetadata<ControllerActionDescriptor>()?.ActionName == nameof(AuthController.Me));
+        var mePolicy = Assert.Single(meEndpoint.Metadata.GetOrderedMetadata<IAuthorizeData>());
+        Assert.Equal(ElfAuthorizationPolicies.Admin, mePolicy.Policy);
     }
 
     [Fact]
     public async Task Home_WhenRendered_ContainsAntiforgeryToken()
     {
-        using var factory = CreateFactory(AuthenticationProvider.External);
-        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
+        using var factory = CreateFactory();
+        using var client = CreateAdminClient(factory, new WebApplicationFactoryClientOptions
         {
             AllowAutoRedirect = false
         });
@@ -352,12 +379,13 @@ public class AdminAuthorizationIntegrationTests
         Assert.Contains("<base href=\"/admin/\"", content);
         Assert.Contains("/admin/js/main.mjs", content);
         Assert.Contains("data-forwarder-base-url=\"https://go.edi.wang\"", content);
+        Assert.Contains("/admin/Account", content);
     }
 
     [Fact]
     public async Task ForwarderRoutes_ArePublicAndAdminApiRemainsProtected()
     {
-        using var factory = CreateFactory(AuthenticationProvider.Local);
+        using var factory = CreateFactory();
         using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
         {
             AllowAutoRedirect = false
@@ -385,9 +413,9 @@ public class AdminAuthorizationIntegrationTests
     [Fact]
     public async Task Admin_WhenQueryThrowsInProduction_StillUsesErrorPage()
     {
-        using var factory = CreateFactory(AuthenticationProvider.External)
+        using var factory = CreateFactory()
             .WithWebHostBuilder(builder => builder.UseEnvironment("Production"));
-        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        using var client = CreateAdminClient(factory, new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
         factory.Services.GetRequiredService<TestQueryMediator>().ThrowOnTagLookup = true;
 
         var response = await client.GetAsync("/admin/api/tag/list", TestContext.Current.CancellationToken);
@@ -399,7 +427,7 @@ public class AdminAuthorizationIntegrationTests
     [Fact]
     public async Task ForwardAndAka_WhenLinkIsValid_RedirectWithoutCaching()
     {
-        using var factory = CreateFactory(AuthenticationProvider.External);
+        using var factory = CreateFactory();
         using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
         {
             AllowAutoRedirect = false
@@ -435,7 +463,7 @@ public class AdminAuthorizationIntegrationTests
     [Fact]
     public async Task Forward_WhenLinkIsMissingOrDisabled_UsesConfiguredFallback()
     {
-        using var factory = CreateFactory(AuthenticationProvider.External);
+        using var factory = CreateFactory();
         using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
         {
             AllowAutoRedirect = false
@@ -466,7 +494,7 @@ public class AdminAuthorizationIntegrationTests
     [InlineData("https://go.edi.wang/aka/another-name")]
     public async Task Forward_WhenStoredOriginIsInvalidOrSelfReferential_UsesFallback(string originUrl)
     {
-        using var factory = CreateFactory(AuthenticationProvider.External);
+        using var factory = CreateFactory();
         using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
         {
             AllowAutoRedirect = false,
@@ -492,8 +520,8 @@ public class AdminAuthorizationIntegrationTests
     [InlineData("https://go.edi.wang/aka/another-name")]
     public async Task AdminCreate_WhenOriginTargetsSameHostForwardEndpoint_IsRejected(string originUrl)
     {
-        using var factory = CreateFactory(AuthenticationProvider.External);
-        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
+        using var factory = CreateFactory();
+        using var client = CreateAdminClient(factory, new WebApplicationFactoryClientOptions
         {
             AllowAutoRedirect = false,
             BaseAddress = new Uri("https://go.edi.wang")
@@ -526,7 +554,6 @@ public class AdminAuthorizationIntegrationTests
     public async Task ForwarderRateLimit_GroupsIpv6ClientsBy64Subnet()
     {
         using var factory = CreateFactory(
-            AuthenticationProvider.Local,
             settings: new Dictionary<string, string>
             {
                 ["RateLimit:PermitLimit"] = "2",
@@ -561,8 +588,8 @@ public class AdminAuthorizationIntegrationTests
     [Fact]
     public async Task UnsafeApiRequest_WhenAntiforgeryTokenIsMissing_ReturnsBadRequest()
     {
-        using var factory = CreateFactory(AuthenticationProvider.External);
-        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
+        using var factory = CreateFactory();
+        using var client = CreateAdminClient(factory, new WebApplicationFactoryClientOptions
         {
             AllowAutoRedirect = false
         });
@@ -604,13 +631,11 @@ public class AdminAuthorizationIntegrationTests
     }
 
     private static WebApplicationFactory<Program> CreateFactory(
-        AuthenticationProvider provider,
         IReadOnlyDictionary<string, string> settings = null,
         Action<IServiceCollection> configureTestServices = null) =>
         new WebApplicationFactory<Program>()
             .WithWebHostBuilder(builder =>
             {
-                builder.UseSetting("Authentication:Provider", provider.ToString());
                 builder.UseSetting("DefaultRedirectionUrl", "https://fallback.example/not-found");
                 builder.UseSetting("FeatureManagement:EnableTracking", "false");
                 builder.UseSetting(
@@ -632,39 +657,14 @@ public class AdminAuthorizationIntegrationTests
                 });
             });
 
-    private static WebApplicationFactory<Program> CreateOpenIdConnectFactory()
+    private static HttpClient CreateAdminClient(WebApplicationFactory<Program> factory, WebApplicationFactoryClientOptions options)
     {
-        var configurationManager = new Mock<IConfigurationManager<OpenIdConnectConfiguration>>();
-        configurationManager
-            .Setup(manager => manager.GetConfigurationAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new OpenIdConnectConfiguration
-            {
-                AuthorizationEndpoint = "https://identity.example.com/authorize",
-                EndSessionEndpoint = "https://identity.example.com/logout"
-            });
-
-        return new WebApplicationFactory<Program>()
-            .WithWebHostBuilder(builder =>
-            {
-                builder.UseSetting("Authentication:Provider", AuthenticationProvider.OpenIdConnect.ToString());
-                builder.UseSetting("Authentication:OpenIdConnect:Authority", "https://identity.example.com/");
-                builder.UseSetting("Authentication:OpenIdConnect:ClientId", "elf-admin-test");
-                builder.UseSetting("Authentication:OpenIdConnect:ClientSecret", "test-client-secret");
-                builder.UseSetting(
-                    "ConnectionStrings:ElfDatabase",
-                    "Server=(localdb)\\MSSQLLocalDB;Database=elf-test;Trusted_Connection=True;");
-                builder.ConfigureTestServices(services =>
-                {
-                    services.PostConfigure<OpenIdConnectOptions>(
-                        ElfAuthSchemes.OpenIdConnect,
-                        options => options.ConfigurationManager = configurationManager.Object);
-                    UseSuccessfulStartupInitializer(services);
-                    services.RemoveAll<IQueryMediator>();
-                    services.AddSingleton<TestQueryMediator>();
-                    services.AddSingleton<IQueryMediator>(serviceProvider =>
-                        serviceProvider.GetRequiredService<TestQueryMediator>());
-                });
-            });
+        var client = factory.CreateClient(options);
+        var cookie = factory.Services.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>().Get(ElfAuthSchemes.Local);
+        var principal = LocalAccountPrincipalFactory.Create("admin", ElfAuthSchemes.Local);
+        var ticket = cookie.TicketDataFormat.Protect(new AuthenticationTicket(principal, ElfAuthSchemes.Local));
+        client.DefaultRequestHeaders.Add("Cookie", $"{cookie.Cookie.Name}={ticket}");
+        return client;
     }
 
     private static void UseSuccessfulStartupInitializer(IServiceCollection services)

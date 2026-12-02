@@ -116,130 +116,36 @@ docker compose down -v
 
 ### Setup Authentication
 
-The `/fw/*` and `/aka/*` routes are public. Protect `/admin` and every path under it.
-
-`Elf.App` supports three authentication providers through `Authentication__Provider`:
-
-- `Local`: built-in single administrator account with password + TOTP. This is the default.
-- `OpenIdConnect`: standards-based OpenID Connect login using authorization code flow with PKCE.
-- `External`: disables in-app Admin authorization so a reverse proxy or hosting layer can protect Admin.
+Elf protects Admin with a single local administrator account. Sign-in uses a password and, by default, a TOTP authenticator. The public `/fw/*` and `/aka/*` routes are accessible without signing in.
 
 #### Local Account
 
-Local account settings:
+Set the initial credentials through the deployment environment.
 
 ```bash
-Authentication__Provider=Local
 Authentication__Local__BootstrapUsername=admin
 Authentication__Local__BootstrapPassword=<Your Strong Admin Password>
 Authentication__Totp__Issuer=Elf
 ```
 
-The bootstrap password is used only when the `LocalAccount` record does not exist in `ElfConfiguration`. After the first successful sign-in and TOTP setup, the account is maintained from the Admin Account page. You can clear `Authentication__Local__BootstrapPassword` from the runtime environment after initialization.
+For Docker Compose, set `ELF_ADMIN_USERNAME` and `ELF_ADMIN_PASSWORD` in the deployment environment file. Elf uses the bootstrap password to create the account when the `LocalAccount` record in `ElfConfiguration` is absent. After the first sign-in and TOTP setup, manage credentials from the Admin Account page and clear the bootstrap password from the deployment.
 
-#### OpenID Connect
+#### Upgrading from a Legacy Authentication Mode
 
-Configure Elf as a confidential web client in an OIDC provider that publishes discovery metadata over HTTPS. Register both callback URLs:
+Remove the old `Authentication:Provider` setting and `Authentication:OpenIdConnect` section, or their environment variable equivalents. Remove `ELF_AUTH_PROVIDER` and `ELF_OIDC_*` from Compose environment files. These settings no longer affect Admin access.
 
-```text
-https://<your-admin-host>/admin/signin-oidc
-https://<your-admin-host>/admin/signout-callback-oidc
-```
-
-Configure Admin with:
-
-```bash
-Authentication__Provider=OpenIdConnect
-Authentication__OpenIdConnect__Authority=https://identity.example.com/
-Authentication__OpenIdConnect__ClientId=<Client ID>
-Authentication__OpenIdConnect__ClientSecret=<Client secret>
-Authentication__OpenIdConnect__CallbackPath=/signin-oidc
-Authentication__OpenIdConnect__SignedOutCallbackPath=/signout-callback-oidc
-Authentication__OpenIdConnect__NameClaimType=name
-Authentication__OpenIdConnect__Scopes__0=openid
-Authentication__OpenIdConnect__Scopes__1=profile
-Authentication__OpenIdConnect__Scopes__2=email
-```
-
-These callback path settings are relative to the app. The Admin app's `/admin` path base makes their public callback URLs `/admin/signin-oidc` and `/admin/signout-callback-oidc`.
-
-Store the client secret in the deployment secret-management system, not in `appsettings.json` or source control.
+Use the existing local account if one is present. For installations that previously relied on an identity provider or an upstream proxy for authentication, prepare the bootstrap credentials before the upgrade if a local account has never been initialized. Verify that you can open `/admin/auth/signin` and complete password and TOTP sign-in. Sign in again after upgrading because this version uses a new Admin cookie scheme.
 
 #### Reverse Proxy and Forwarded Headers
 
-When TLS is terminated by a reverse proxy, Kestrel receives the request as HTTP unless the proxy's forwarded headers are processed. `Elf.App` enables `UseSmartXFFHeader()` when `ForwardedHeaders:Enabled` is `true`; forwarded headers are accepted only from trusted proxy addresses.
-
-Configure each proxy hop using the address as seen by the application or container, not necessarily the proxy's public address:
+When TLS terminates at a reverse proxy, enable `ForwardedHeaders:Enabled` to process headers from trusted proxies. Configure each proxy hop with its address as seen by the application or container.
 
 ```bash
 ForwardedHeaders__Enabled=true
 ForwardedHeaders__KnownProxies__0=203.0.113.10
 ```
 
-Do not trust arbitrary client-supplied `X-Forwarded-*` headers. If the terminating proxy is not trusted, an OIDC challenge can generate an `http://.../admin/signin-oidc` callback even when the browser uses HTTPS. The identity provider then rejects the request with a redirect URI mismatch (`AADSTS50011`). Verify the generated `redirect_uri` before changing the identity-provider registration.
-
-
-OIDC authentication does not automatically grant Admin access. Add each administrator's exact, stable `sub` claim to the allowlist:
-
-```bash
-Authentication__OpenIdConnect__AllowedSubjects__0=<administrator subject>
-Authentication__OpenIdConnect__AllowedSubjects__1=<another administrator subject>
-```
-
-An empty allowlist denies Admin access to every OIDC identity. To bootstrap the first administrator, sign in through `/admin/auth/signin`, open `/admin/auth/identity` in the same browser session, copy the returned `subject` value into `AllowedSubjects`, restart Elf.App, and sign in again. Do not authorize by email, name, or preferred username because those values can change.
-
-Microsoft Entra ID remains supported as a standard OIDC provider. Use a tenant-specific v2 authority:
-
-```text
-https://login.microsoftonline.com/<tenant-id>/v2.0
-```
-
-For Azure Bicep deployment with Entra ID, set:
-
-```powershell
-az deployment group create `
-  --resource-group elf-rg `
-  --template-file main.bicep `
-  --parameters sqlAdminPassword=<Your Strong SQL Password> `
-               adminAuthenticationProvider=OpenIdConnect `
-               adminOidcAuthority=https://login.microsoftonline.com/<tenant-id>/v2.0 `
-               adminOidcClientId=<Application client ID> `
-               adminOidcClientSecret=<Client secret> `
-               adminOidcAllowedSubjects='["<administrator subject>"]'
-```
-
-The OIDC settings are validated at startup. The authority must be an absolute HTTPS URL without a query or fragment, callback paths must be application-relative, and scopes must include `openid`. Access and refresh tokens are not persisted in the application cookie.
-
-Existing Entra-specific deployments must replace `Authentication__Provider=EntraID` and all `Authentication__EntraID__*` keys. Build the new `Authority` as `https://login.microsoftonline.com/<tenant-id>/v2.0`. Email-based `AllowedUsers` values cannot be migrated safely; bootstrap each administrator's OIDC `sub` through `/admin/auth/identity` and configure it under `AllowedSubjects`.
-
-#### External Proxy Mode
-
-Use `External` only when another layer already enforces Admin authentication, for example a reverse proxy, Cloudflare Access, Azure App Service Authentication, Azure Container Apps Authentication, or Azure API Management:
-
-```bash
-Authentication__Provider=External
-```
-
-In this mode, Elf does not challenge users or apply in-app authorization to Admin pages and API controllers. The external layer must deny anonymous traffic before it reaches `Elf.App`.
-
-For Caddy, match both the exact `/admin` path and its descendants. This example uses Basic Auth over Caddy-managed HTTPS; store the password hash and username in the Caddy service environment. Keep the application port bound to loopback as the Compose file does, and preserve the `/admin` prefix when proxying:
-
-```caddyfile
-go.edi.wang {
-	@admin path /admin /admin/*
-	handle @admin {
-		basic_auth {
-			{$ELF_PROXY_ADMIN_USERNAME} {$ELF_PROXY_ADMIN_PASSWORD_HASH}
-		}
-		reverse_proxy 127.0.0.1:8080
-	}
-	handle {
-		reverse_proxy 127.0.0.1:8080
-	}
-}
-```
-
-Generate the password hash with `caddy hash-password`, keep it in the proxy's secret store, and use `Authentication__Provider=External` only after both `/admin` and `/admin/*` require authentication. Do not publish the container port on a public interface. For OpenID Connect, register `https://go.edi.wang/admin/signin-oidc` and `https://go.edi.wang/admin/signout-callback-oidc` with the identity provider.
+Keep the `/admin` path prefix when proxying. Bind the application port to loopback if Caddy or another host-local proxy fronts it. The proxy forwards requests to Elf, which enforces its own Admin sign-in.
 
 #### TOTP Recovery
 

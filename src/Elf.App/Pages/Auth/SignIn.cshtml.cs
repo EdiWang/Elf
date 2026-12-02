@@ -1,6 +1,5 @@
 using Elf.App.Auth;
 using Microsoft.AspNetCore.Authentication;
-using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -37,40 +36,12 @@ public class SignInModel(
 
     public async Task<IActionResult> OnGetAsync()
     {
-        switch (_authenticationSettings.Provider)
-        {
-            case AuthenticationProvider.OpenIdConnect:
-                return Challenge(
-                    new AuthenticationProperties { RedirectUri = Request.PathBase.Add(new PathString("/")).Value },
-                    ElfAuthSchemes.OpenIdConnect);
-            case AuthenticationProvider.Local:
-                await SignOutLocalCookiesAsync();
-                return Page();
-            case AuthenticationProvider.External:
-                return RedirectToPage("/Index");
-            default:
-                Response.StatusCode = StatusCodes.Status501NotImplemented;
-                return Content("Invalid AuthenticationProvider, please check system settings.");
-        }
+        await SignOutLocalCookiesAsync();
+        return Page();
     }
 
     public async Task<IActionResult> OnPostAsync()
     {
-        switch (_authenticationSettings.Provider)
-        {
-            case AuthenticationProvider.Local:
-                break;
-            case AuthenticationProvider.OpenIdConnect:
-                return Challenge(
-                    new AuthenticationProperties { RedirectUri = Request.PathBase.Add(new PathString("/")).Value },
-                    ElfAuthSchemes.OpenIdConnect);
-            case AuthenticationProvider.External:
-                return RedirectToPage("/Index");
-            default:
-                Response.StatusCode = StatusCodes.Status501NotImplemented;
-                return Content("Invalid AuthenticationProvider, please check system settings.");
-        }
-
         if (string.IsNullOrWhiteSpace(Request.Headers.UserAgent.ToString()))
         {
             return Unauthorized();
@@ -120,7 +91,7 @@ public class SignInModel(
 
     private async Task SignOutLocalCookiesAsync()
     {
-        await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+        await HttpContext.SignOutAsync(ElfAuthSchemes.Local);
         await HttpContext.SignOutAsync(ElfAuthSchemes.LocalAccountSetup);
         await HttpContext.SignOutAsync(ElfAuthSchemes.LocalAccountTwoFactor);
     }
@@ -139,7 +110,7 @@ public class SignInModel(
 
     private async Task SignInAdminAsync(string username)
     {
-        var principal = LocalAccountPrincipalFactory.Create(username, CookieAuthenticationDefaults.AuthenticationScheme);
-        await HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, principal);
+        var principal = LocalAccountPrincipalFactory.Create(username, ElfAuthSchemes.Local);
+        await HttpContext.SignInAsync(ElfAuthSchemes.Local, principal);
     }
 }

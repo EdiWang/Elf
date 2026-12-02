@@ -1,10 +1,8 @@
 using Elf.App.Auth;
 using Elf.App.Models;
 using Microsoft.AspNetCore.Authentication;
-using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.Options;
 
 namespace Elf.App.Controllers;
 
@@ -12,21 +10,15 @@ namespace Elf.App.Controllers;
 [Authorize(Policy = ElfAuthorizationPolicies.Admin)]
 [Route("api/account")]
 public class AccountController(
-    IOptions<AuthenticationSettings> authSettings,
     ILocalAccountStore localAccountStore,
     ILocalAccountPasswordService passwordService,
     ILogger<AccountController> logger) : ControllerBase
 {
-    private readonly AuthenticationSettings _authenticationSettings = authSettings.Value;
-
     [HttpGet]
     [ProducesResponseType<LocalAccountProfile>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Get(CancellationToken ct)
     {
-        var providerCheck = EnsureLocalProvider();
-        if (providerCheck is not null) return providerCheck;
-
         var account = await localAccountStore.GetAsync(ct);
         if (account is null) return NotFound("Local account is not initialized.");
 
@@ -43,9 +35,6 @@ public class AccountController(
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Update(UpdateLocalAccountRequest request, CancellationToken ct)
     {
-        var providerCheck = EnsureLocalProvider();
-        if (providerCheck is not null) return providerCheck;
-
         var account = await localAccountStore.GetAsync(ct);
         if (account is null) return NotFound("Local account is not initialized.");
 
@@ -74,9 +63,6 @@ public class AccountController(
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> ResetAuthenticator(ResetLocalAuthenticatorRequest request, CancellationToken ct)
     {
-        var providerCheck = EnsureLocalProvider();
-        if (providerCheck is not null) return providerCheck;
-
         var account = await localAccountStore.GetAsync(ct);
         if (account is null) return NotFound("Local account is not initialized.");
 
@@ -96,20 +82,15 @@ public class AccountController(
         return NoContent();
     }
 
-    private IActionResult EnsureLocalProvider() =>
-        _authenticationSettings.Provider == AuthenticationProvider.Local
-            ? null
-            : NotFound("Local account management is not available.");
-
     private async Task SignInLocalAccountAsync(string username)
     {
-        var principal = LocalAccountPrincipalFactory.Create(username, CookieAuthenticationDefaults.AuthenticationScheme);
-        await HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, principal);
+        var principal = LocalAccountPrincipalFactory.Create(username, ElfAuthSchemes.Local);
+        await HttpContext.SignInAsync(ElfAuthSchemes.Local, principal);
     }
 
     private async Task SignOutLocalCookiesAsync()
     {
-        await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+        await HttpContext.SignOutAsync(ElfAuthSchemes.Local);
         await HttpContext.SignOutAsync(ElfAuthSchemes.LocalAccountSetup);
         await HttpContext.SignOutAsync(ElfAuthSchemes.LocalAccountTwoFactor);
     }

@@ -1,6 +1,3 @@
-@using Elf.App.Auth
-@using Microsoft.Extensions.Options
-@inject IOptions<AuthenticationSettings> AuthSettings
 @{
     var currentPage = ViewContext.RouteData.Values["Page"]?.ToString();
     var isReportPage = currentPage?.StartsWith("/Report", StringComparison.OrdinalIgnoreCase) == true;
@@ -8,7 +5,6 @@
     var tagsPageUrl = Url.Page("./Tags");
     var reportPageUrl = Url.Page("./Report");
     var accountPageUrl = Url.Page("./Account");
-    var isLocalProvider = AuthSettings.Value.Provider == AuthenticationProvider.Local;
 }
 
 <nav class="sidebar-main-menu-wrapper" aria-label="Admin navigation">
@@ -37,14 +33,11 @@
                 </span>
             </fluent-tree-item>
         </fluent-tree-item>
-        @if (isLocalProvider)
-        {
-            <fluent-tree-item empty size="medium" tabindex="-1" onclick="location.href='@accountPageUrl'" @(currentPage is "/Account" ? "selected" : null)>
-                <span class="tree-link">
-                    <i class="bi bi-person-gear tree-link__icon" aria-hidden="true"></i>
-                    <span class="tree-link__label">Account</span>
-                </span>
-            </fluent-tree-item>
-        }
+        <fluent-tree-item empty size="medium" tabindex="-1" onclick="location.href='@accountPageUrl'" @(currentPage is "/Account" ? "selected" : null)>
+            <span class="tree-link">
+                <i class="bi bi-person-gear tree-link__icon" aria-hidden="true"></i>
+                <span class="tree-link__label">Account</span>
+            </span>
+        </fluent-tree-item>
     </fluent-tree>
 </nav>

@@ -1,6 +1,6 @@
 # Elf Local Account and OIDC Sign-In Redesign
 
-B0 has been accepted. B1 is in progress. B2–B5 are pending. Last updated December 2, 2026 (Asia/Taipei).
+B0 has been accepted. B1 is awaiting acceptance. B2–B5 are pending. Last updated December 2, 2026 (Asia/Taipei).
 
 ## Confirmed requirements
 
@@ -39,7 +39,7 @@ B0 has been accepted. B1 is in progress. B2–B5 are pending. Last updated Decem
 | Batch | Status | Test and acceptance evidence | Batch commit | Next action |
 | --- | --- | --- | --- | --- |
 | B0 Baseline | Accepted | 234 passed, 0 failed, 0 skipped. Real-database HTTP checks passed on SQL Server LocalDB and PostgreSQL. | `docs: translate delivery plans and record B0 acceptance` | Accepted on December 2, 2026 |
-| B1 Local sign-in and legacy mode removal | In progress | Pending | Pending | Complete B1 verification |
+| B1 Local sign-in and legacy mode removal | Awaiting acceptance | 216 passed, 0 failed, 0 skipped. PostgreSQL HTTP, Edge sign-in and Account navigation, and Compose checks passed. | `auth: require local administrator sign-in` | Wait for B1 acceptance |
 | B2 Provider settings and key persistence | Pending | Pending | Pending | Wait for B1 acceptance |
 | B3 Settings and binding | Pending | Pending | Pending | Wait for B2 acceptance |
 | B4 Third-party sign-in and session revocation | Pending | Pending | Pending | Wait for B3 acceptance |
@@ -69,6 +69,14 @@ Browser interaction, a live provider, proxied HTTPS callbacks, the release image
 - Use the Elf local Cookie scheme and require an authenticated `Administrator` for Admin. Remove the OIDC default challenge, `AllowedSubjects`, the old identity diagnostic and remote sign-out callback, the External authorization bypass, and their configuration, documentation, and Compose mappings. Legacy settings have no effect.
 - Preserve `/admin/auth/signin`, the temporary enrollment and second-factor schemes, and the existing Account features. Isolate the new local session from the legacy shared Cookie scheme. Administrators sign in again after upgrading.
 - **Acceptance.** A fresh configuration and deployments with legacy OIDC or External values all show the local sign-in form and deny anonymous Admin API access. Retired routes return 404 and legacy OIDC cookies fail authorization. Existing local accounts and fresh bootstrap complete password and applicable TOTP flows. Public access and health checks pass. Third-party sign-in starts in B4.
+
+### B1 evidence
+
+- Admin now uses the dedicated `ElfLocalAccount` cookie scheme. The former shared cookie cannot authorize requests under the new scheme. Operators use their existing local account or initialize one with temporary bootstrap credentials. The README documents legacy setting cleanup, local sign-in, and the one-time sign-in required after upgrading.
+- `dotnet test src/Elf.slnx` passed 216 tests with 0 failures or skips (108 Elf.App, 84 Elf.Shared, and 24 Elf.TokenGenerator). Retired mode-specific tests were replaced with host regression coverage for ignored legacy settings, the retired endpoints, and rejection of a legacy OIDC ticket with an administrator role even when supplied under the current cookie name. The suite retains local password and TOTP, Admin antiforgery, and public forwarding coverage.
+- Using a disposable PostgreSQL 18.7 database and loopback Kestrel, an app launched with the retired `OpenIdConnect` setting passed local bootstrap, TOTP enrollment and verification, credential changes, antiforgery, and logout. Retired OIDC endpoints returned 404. Health, anonymous token and aka redirects, uncached responses, and fallback passed. On restart with the old `External` value and the bootstrap password cleared, the existing account remained usable.
+- With the Browser plugin unavailable, Playwright CLI drove Edge at 1280×720. Starting at `/admin/` reached the local sign-in page. The existing account completed password and TOTP sign-in, and selecting Account displayed the saved username and configured authenticator. Sign-out returned to the sign-in form. Page titles and content matched the expected routes. The log had zero application errors or warnings. The sidebar menu received focus with Tab, but Arrow Down did not reach Account in this check. Pointer navigation passed.
+- `docker compose config --quiet` passed in a temporary project using a copy of `.env.example` as `.env`. The test host and database container were removed. Tracked text passed the Chinese ideograph scan. Verification used synthetic accounts and local infrastructure. The live provider, production proxy, and release image are scheduled for later batches.
 
 ## B2 Persist provider settings and protection keys
 

@@ -36,14 +36,10 @@ services:
       RateLimit__WindowSeconds: "1"
       RateLimit__QueueLimit: "0"
       ForwardedHeaders__Enabled: "true"
-      Authentication__Provider: ${ELF_AUTH_PROVIDER:-Local}
       Authentication__Local__BootstrapUsername: ${ELF_ADMIN_USERNAME:-admin}
       Authentication__Local__BootstrapPassword: ${ELF_ADMIN_PASSWORD:-}
       Authentication__Totp__Enabled: "true"
       Authentication__Totp__Issuer: Elf
-      Authentication__OpenIdConnect__Authority: ${ELF_OIDC_AUTHORITY:-}
-      Authentication__OpenIdConnect__ClientId: ${ELF_OIDC_CLIENT_ID:-}
-      Authentication__OpenIdConnect__ClientSecret: ${ELF_OIDC_CLIENT_SECRET:-}
       ForwarderBaseUrl: ${ELF_FORWARDER_BASE_URL:-https://go.edi.wang}
     ports:
       - "127.0.0.1:${ELF_APP_PORT:-8080}:8080"

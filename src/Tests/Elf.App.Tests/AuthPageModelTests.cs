@@ -1,11 +1,8 @@
 using Elf.App.Auth;
 using Elf.App.Controllers;
 using Elf.App.Models;
-using Elf.App.Pages;
 using Elf.App.Pages.Auth;
 using Microsoft.AspNetCore.Authentication;
-using Microsoft.AspNetCore.Authentication.Cookies;
-using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -106,7 +103,7 @@ public class AuthPageModelTests
             null), Times.Once);
         authenticationService.Verify(x => x.SignInAsync(
             model.HttpContext,
-            CookieAuthenticationDefaults.AuthenticationScheme,
+            ElfAuthSchemes.Local,
             It.Is<ClaimsPrincipal>(p => p.Identity!.Name == account.Username),
             It.IsAny<AuthenticationProperties>()), Times.Once);
         authenticationService.Verify(x => x.SignInAsync(
@@ -143,21 +140,6 @@ public class AuthPageModelTests
             It.IsAny<string>(),
             It.IsAny<ClaimsPrincipal>(),
             It.IsAny<AuthenticationProperties>()), Times.Never);
-    }
-
-    [Fact]
-    public async Task SignIn_OnGetAsync_WhenProviderIsOpenIdConnect_ReturnsOpenIdConnectChallenge()
-    {
-        var model = CreateSignInModel(
-            new FakeLocalAccountStore(null),
-            new LocalAccountPasswordService(),
-            CreateAuthenticationService(),
-            new AuthenticationSettings { Provider = AuthenticationProvider.OpenIdConnect });
-
-        var result = await model.OnGetAsync();
-
-        var challenge = Assert.IsType<ChallengeResult>(result);
-        Assert.Contains(OpenIdConnectDefaults.AuthenticationScheme, challenge.AuthenticationSchemes);
     }
 
     [Fact]
@@ -209,7 +191,7 @@ public class AuthPageModelTests
             null), Times.Once);
         authenticationService.Verify(x => x.SignInAsync(
             model.HttpContext,
-            CookieAuthenticationDefaults.AuthenticationScheme,
+            ElfAuthSchemes.Local,
             It.Is<ClaimsPrincipal>(p => p.Identity!.Name == account.Username),
             It.IsAny<AuthenticationProperties>()), Times.Once);
     }
@@ -241,17 +223,16 @@ public class AuthPageModelTests
             null), Times.Once);
         authenticationService.Verify(x => x.SignInAsync(
             model.HttpContext,
-            CookieAuthenticationDefaults.AuthenticationScheme,
+            ElfAuthSchemes.Local,
             It.Is<ClaimsPrincipal>(p => p.Identity!.Name == account.Username),
             It.IsAny<AuthenticationProperties>()), Times.Once);
     }
 
     [Fact]
-    public async Task AuthController_SignOutAsync_WhenProviderIsLocal_SignsOutAllLocalCookies()
+    public async Task AuthController_SignOutAsync_SignsOutAllLocalCookies()
     {
         var authenticationService = CreateAuthenticationService();
         var controller = CreateAuthController(
-            new AuthenticationSettings { Provider = AuthenticationProvider.Local },
             authenticationService);
 
         var result = await controller.SignOutAsync();
@@ -259,7 +240,7 @@ public class AuthPageModelTests
         Assert.IsType<RedirectToPageResult>(result);
         authenticationService.Verify(x => x.SignOutAsync(
             controller.HttpContext,
-            CookieAuthenticationDefaults.AuthenticationScheme,
+            ElfAuthSchemes.Local,
             null), Times.Once);
         authenticationService.Verify(x => x.SignOutAsync(
             controller.HttpContext,
@@ -272,111 +253,11 @@ public class AuthPageModelTests
     }
 
     [Fact]
-    public async Task AuthController_SignOutAsync_WhenProviderIsOpenIdConnect_ReturnsSignOutResult()
-    {
-        var controller = CreateAuthController(new AuthenticationSettings
-        {
-            Provider = AuthenticationProvider.OpenIdConnect
-        });
-
-        var result = await controller.SignOutAsync();
-
-        var signOut = Assert.IsType<SignOutResult>(result);
-        Assert.Equal("/", signOut.Properties?.RedirectUri);
-        Assert.Equal(
-            [CookieAuthenticationDefaults.AuthenticationScheme, ElfAuthSchemes.OpenIdConnect],
-            signOut.AuthenticationSchemes);
-    }
-
-    [Fact]
-    public void AuthController_Identity_WhenOidcClaimsExist_ReturnsStableIdentity()
-    {
-        var controller = CreateAuthController(new AuthenticationSettings
-        {
-            Provider = AuthenticationProvider.OpenIdConnect
-        });
-        controller.HttpContext.User = new ClaimsPrincipal(new ClaimsIdentity(
-        [
-            new Claim("iss", "https://identity.example.com/"),
-            new Claim("sub", "admin-subject"),
-            new Claim(ClaimTypes.Name, "Admin User")
-        ],
-        ElfAuthSchemes.OpenIdConnect));
-
-        var result = controller.Identity();
-
-        var ok = Assert.IsType<OkObjectResult>(result);
-        Assert.Equal(
-            "https://identity.example.com/",
-            ok.Value!.GetType().GetProperty("Issuer")!.GetValue(ok.Value));
-        Assert.Equal(
-            "admin-subject",
-            ok.Value.GetType().GetProperty("Subject")!.GetValue(ok.Value));
-        Assert.Equal(
-            "Admin User",
-            ok.Value.GetType().GetProperty("DisplayName")!.GetValue(ok.Value));
-    }
-
-    [Fact]
-    public void AuthController_Identity_WhenIssuerClaimIsMissing_UsesSubjectClaimIssuer()
-    {
-        var controller = CreateAuthController(new AuthenticationSettings
-        {
-            Provider = AuthenticationProvider.OpenIdConnect
-        });
-        controller.HttpContext.User = new ClaimsPrincipal(new ClaimsIdentity(
-        [
-            new Claim(
-                "sub",
-                "admin-subject",
-                ClaimValueTypes.String,
-                "https://identity.example.com/")
-        ],
-        ElfAuthSchemes.OpenIdConnect));
-
-        var result = controller.Identity();
-
-        var ok = Assert.IsType<OkObjectResult>(result);
-        Assert.Equal(
-            "https://identity.example.com/",
-            ok.Value!.GetType().GetProperty("Issuer")!.GetValue(ok.Value));
-    }
-
-    [Fact]
-    public void AuthController_Identity_WhenProviderIsNotOpenIdConnect_ReturnsNotFound()
-    {
-        var controller = CreateAuthController(new AuthenticationSettings
-        {
-            Provider = AuthenticationProvider.Local
-        });
-
-        var result = controller.Identity();
-
-        Assert.IsType<NotFoundResult>(result);
-    }
-
-    [Fact]
-    public void AuthController_Identity_WhenRequiredClaimsAreMissing_ReturnsProblem()
-    {
-        var controller = CreateAuthController(new AuthenticationSettings
-        {
-            Provider = AuthenticationProvider.OpenIdConnect
-        });
-
-        var result = controller.Identity();
-
-        var problem = Assert.IsType<ObjectResult>(result);
-        Assert.Equal(StatusCodes.Status500InternalServerError, problem.StatusCode);
-        Assert.IsType<ProblemDetails>(problem.Value);
-    }
-
-    [Fact]
-    public async Task AccountController_Get_WhenProviderIsLocal_ReturnsProfile()
+    public async Task AccountController_Get_ReturnsProfile()
     {
         var passwordService = new LocalAccountPasswordService();
         var account = CreateAccount(passwordService, isTotpEnabled: true);
         var controller = CreateAccountController(
-            new AuthenticationSettings { Provider = AuthenticationProvider.Local },
             new FakeLocalAccountStore(account),
             passwordService);
 
@@ -396,7 +277,6 @@ public class AuthPageModelTests
         var store = new FakeLocalAccountStore(account);
         var authenticationService = CreateAuthenticationService();
         var controller = CreateAccountController(
-            new AuthenticationSettings { Provider = AuthenticationProvider.Local },
             store,
             passwordService,
             authenticationService);
@@ -415,7 +295,7 @@ public class AuthPageModelTests
         Assert.Equal(1, store.SaveCount);
         authenticationService.Verify(x => x.SignInAsync(
             controller.HttpContext,
-            CookieAuthenticationDefaults.AuthenticationScheme,
+            ElfAuthSchemes.Local,
             It.Is<ClaimsPrincipal>(p => p.Identity!.Name == "owner"),
             It.IsAny<AuthenticationProperties>()), Times.Once);
     }
@@ -428,7 +308,6 @@ public class AuthPageModelTests
         var store = new FakeLocalAccountStore(account);
         var authenticationService = CreateAuthenticationService();
         var controller = CreateAccountController(
-            new AuthenticationSettings { Provider = AuthenticationProvider.Local },
             store,
             passwordService,
             authenticationService);
@@ -459,7 +338,6 @@ public class AuthPageModelTests
         var store = new FakeLocalAccountStore(account);
         var authenticationService = CreateAuthenticationService();
         var controller = CreateAccountController(
-            new AuthenticationSettings { Provider = AuthenticationProvider.Local },
             store,
             passwordService,
             authenticationService);
@@ -475,7 +353,7 @@ public class AuthPageModelTests
         Assert.Equal(1, store.SaveCount);
         authenticationService.Verify(x => x.SignOutAsync(
             controller.HttpContext,
-            CookieAuthenticationDefaults.AuthenticationScheme,
+            ElfAuthSchemes.Local,
             null), Times.Once);
         authenticationService.Verify(x => x.SignOutAsync(
             controller.HttpContext,
@@ -485,32 +363,6 @@ public class AuthPageModelTests
             controller.HttpContext,
             ElfAuthSchemes.LocalAccountTwoFactor,
             null), Times.Once);
-    }
-
-    [Fact]
-    public void Account_OnGet_WhenProviderIsNotLocal_ReturnsNotFound()
-    {
-        var model = new AccountModel(Options.Create(new AuthenticationSettings
-        {
-            Provider = AuthenticationProvider.OpenIdConnect
-        }));
-
-        var result = model.OnGet();
-
-        Assert.IsType<NotFoundResult>(result);
-    }
-
-    [Fact]
-    public void Account_OnGet_WhenProviderIsLocal_ReturnsPage()
-    {
-        var model = new AccountModel(Options.Create(new AuthenticationSettings
-        {
-            Provider = AuthenticationProvider.Local
-        }));
-
-        var result = model.OnGet();
-
-        Assert.IsType<PageResult>(result);
     }
 
     private const string ValidPassword = "Password1!";
@@ -567,11 +419,9 @@ public class AuthPageModelTests
     private static VerifyAuthenticatorModel CreateVerifyAuthenticatorModel(
         ILocalAccountStore store,
         ILocalAccountTotpService totpService,
-        Mock<IAuthenticationService> authenticationService = null,
-        AuthenticationSettings authenticationSettings = null)
+        Mock<IAuthenticationService> authenticationService = null)
     {
         var model = new VerifyAuthenticatorModel(
-            Options.Create(authenticationSettings ?? new AuthenticationSettings()),
             store,
             totpService,
             NullLogger<VerifyAuthenticatorModel>.Instance);
@@ -582,10 +432,9 @@ public class AuthPageModelTests
     }
 
     private static AuthController CreateAuthController(
-        AuthenticationSettings authenticationSettings,
         Mock<IAuthenticationService> authenticationService = null)
     {
-        var controller = new AuthController(Options.Create(authenticationSettings));
+        var controller = new AuthController();
         var httpContext = CreateHttpContext(authenticationService ?? CreateAuthenticationService());
         controller.ControllerContext = new ControllerContext
         {
@@ -596,13 +445,11 @@ public class AuthPageModelTests
     }
 
     private static AccountController CreateAccountController(
-        AuthenticationSettings authenticationSettings,
         ILocalAccountStore localAccountStore,
         ILocalAccountPasswordService passwordService,
         Mock<IAuthenticationService> authenticationService = null)
     {
         var controller = new AccountController(
-            Options.Create(authenticationSettings),
             localAccountStore,
             passwordService,
             NullLogger<AccountController>.Instance);

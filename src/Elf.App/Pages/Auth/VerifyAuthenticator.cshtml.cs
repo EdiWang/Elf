@@ -1,11 +1,9 @@
 using Elf.App.Auth;
 using Microsoft.AspNetCore.Authentication;
-using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.AspNetCore.RateLimiting;
-using Microsoft.Extensions.Options;
 using System.ComponentModel.DataAnnotations;
 
 namespace Elf.App.Pages.Auth;
@@ -13,13 +11,10 @@ namespace Elf.App.Pages.Auth;
 [Authorize(AuthenticationSchemes = ElfAuthSchemes.LocalAccountTwoFactor)]
 [EnableRateLimiting(ElfRateLimitPolicies.Auth)]
 public class VerifyAuthenticatorModel(
-    IOptions<AuthenticationSettings> authSettings,
     ILocalAccountStore localAccountStore,
     ILocalAccountTotpService totpService,
     ILogger<VerifyAuthenticatorModel> logger) : PageModel
 {
-    private readonly AuthenticationSettings _authenticationSettings = authSettings.Value;
-
     [BindProperty]
     [Required]
     [Display(Name = "Authenticator code")]
@@ -29,11 +24,6 @@ public class VerifyAuthenticatorModel(
 
     public async Task<IActionResult> OnGetAsync()
     {
-        if (_authenticationSettings.Provider != AuthenticationProvider.Local)
-        {
-            return RedirectToPage("/Index");
-        }
-
         var account = await localAccountStore.GetAsync(HttpContext.RequestAborted);
         if (account is null || !account.IsTotpConfigured)
         {
@@ -45,11 +35,6 @@ public class VerifyAuthenticatorModel(
 
     public async Task<IActionResult> OnPostAsync()
     {
-        if (_authenticationSettings.Provider != AuthenticationProvider.Local)
-        {
-            return RedirectToPage("/Index");
-        }
-
         var account = await localAccountStore.GetAsync(HttpContext.RequestAborted);
         if (account is null || !account.IsTotpConfigured)
         {
@@ -78,7 +63,7 @@ public class VerifyAuthenticatorModel(
 
     private async Task SignInAdminAsync(string username)
     {
-        var principal = LocalAccountPrincipalFactory.Create(username, CookieAuthenticationDefaults.AuthenticationScheme);
-        await HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, principal);
+        var principal = LocalAccountPrincipalFactory.Create(username, ElfAuthSchemes.Local);
+        await HttpContext.SignInAsync(ElfAuthSchemes.Local, principal);
     }
 }

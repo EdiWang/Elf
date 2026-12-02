@@ -1,6 +1,5 @@
 using Elf.App.Auth;
 using Microsoft.AspNetCore.Authentication;
-using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -34,11 +33,6 @@ public class SetupAuthenticatorModel(
 
     public async Task<IActionResult> OnGetAsync()
     {
-        if (_authenticationSettings.Provider != AuthenticationProvider.Local)
-        {
-            return RedirectToPage("/Index");
-        }
-
         var account = await localAccountStore.GetAsync(HttpContext.RequestAborted);
         if (account is null)
         {
@@ -58,11 +52,6 @@ public class SetupAuthenticatorModel(
 
     public async Task<IActionResult> OnPostAsync()
     {
-        if (_authenticationSettings.Provider != AuthenticationProvider.Local)
-        {
-            return RedirectToPage("/Index");
-        }
-
         var account = await localAccountStore.GetAsync(HttpContext.RequestAborted);
         if (account is null || account.IsTotpConfigured)
         {
@@ -117,8 +106,8 @@ public class SetupAuthenticatorModel(
 
     private async Task SignInAdminAsync(string username)
     {
-        var principal = LocalAccountPrincipalFactory.Create(username, CookieAuthenticationDefaults.AuthenticationScheme);
-        await HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, principal);
+        var principal = LocalAccountPrincipalFactory.Create(username, ElfAuthSchemes.Local);
+        await HttpContext.SignInAsync(ElfAuthSchemes.Local, principal);
     }
 
     private static string CreateQrCodeImageUri(string authenticatorUri)
