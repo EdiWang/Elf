@@ -20,7 +20,8 @@ public class AccountController(
     public async Task<IActionResult> Get(CancellationToken ct)
     {
         var account = await localAccountStore.GetAsync(ct);
-        if (account is null) return NotFound("Local account is not initialized.");
+        if (account is null || !OidcBindingFlow.HasSession(User, account))
+            return NotFound("Local account is not initialized.");
 
         return Ok(new LocalAccountProfile
         {
@@ -36,7 +37,8 @@ public class AccountController(
     public async Task<IActionResult> Update(UpdateLocalAccountRequest request, CancellationToken ct)
     {
         var account = await localAccountStore.GetAsync(ct);
-        if (account is null) return NotFound("Local account is not initialized.");
+        if (account is null || !OidcBindingFlow.HasSession(User, account))
+            return NotFound("Local account is not initialized.");
 
         if (!passwordService.VerifyPassword(account, request.CurrentPassword))
         {
@@ -64,7 +66,8 @@ public class AccountController(
     public async Task<IActionResult> ResetAuthenticator(ResetLocalAuthenticatorRequest request, CancellationToken ct)
     {
         var account = await localAccountStore.GetAsync(ct);
-        if (account is null) return NotFound("Local account is not initialized.");
+        if (account is null || !OidcBindingFlow.HasSession(User, account))
+            return NotFound("Local account is not initialized.");
 
         if (!passwordService.VerifyPassword(account, request.CurrentPassword))
         {
@@ -84,7 +87,8 @@ public class AccountController(
 
     private async Task SignInLocalAccountAsync(LocalAccountSettings account)
     {
-        var principal = LocalAccountPrincipalFactory.CreateSession(account);
+        var principal = LocalAccountPrincipalFactory.CreateSession(account,
+            LocalAccountPrincipalFactory.ReadOidcSessionRevision(User));
         await HttpContext.SignInAsync(ElfAuthSchemes.Local, principal);
     }
 

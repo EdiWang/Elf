@@ -34,12 +34,8 @@ public class SetupAuthenticatorModel(
     public async Task<IActionResult> OnGetAsync()
     {
         var account = await localAccountStore.GetAsync(HttpContext.RequestAborted);
-        if (account is null)
-        {
-            return RedirectToPage("/Auth/SignIn");
-        }
-
-        if (account.IsTotpConfigured)
+        if (account is null || account.IsTotpConfigured ||
+            !LocalAccountPrincipalFactory.MatchesAccount(User, account, ElfAuthSchemes.LocalAccountSetup))
         {
             return RedirectToPage("/Auth/SignIn");
         }
@@ -53,7 +49,8 @@ public class SetupAuthenticatorModel(
     public async Task<IActionResult> OnPostAsync()
     {
         var account = await localAccountStore.GetAsync(HttpContext.RequestAborted);
-        if (account is null || account.IsTotpConfigured)
+        if (account is null || account.IsTotpConfigured ||
+            !LocalAccountPrincipalFactory.MatchesAccount(User, account, ElfAuthSchemes.LocalAccountSetup))
         {
             return RedirectToPage("/Auth/SignIn");
         }

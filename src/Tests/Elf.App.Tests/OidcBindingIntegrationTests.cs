@@ -6,7 +6,6 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
@@ -26,6 +25,10 @@ namespace Elf.App.Tests;
 public class OidcBindingIntegrationTests
 {
     private const string Management = "/admin/Account/Oidc";
+    private const string SignIn = "/admin/auth/signin";
+    private const string OidcChallenge = SignIn + "?handler=Oidc";
+    private const string SignInFailure = SignIn + "?oidcFailed=True";
+    private const string IdentityEndpoint = "/admin/auth/me";
     private const string Origin = "https://elf.example";
     private const string Authority = "https://provider.example";
     private const string ClientId = "elf-test";
@@ -175,6 +178,201 @@ public class OidcBindingIntegrationTests
         Assert.Equal("Synthetic identity", (await fixture.ReadSettingsAsync())!.AccountLabel);
     }
 
+    [Fact]
+    public async Task OidcSignIn_RequiresBindingAndAnAntiforgeryProtectedPost()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        using var client = fixture.CreateClient(signedIn: false);
+        await fixture.ConfigureAsync();
+        var unbound = await client.GetStringAsync(SignIn, Ct);
+        Assert.DoesNotContain("Sign in with Test provider", unbound);
+        Assert.Equal(SignInFailure, (await PostSignInAsync(client, unbound)).Headers.Location?.OriginalString);
+
+        await fixture.BindAsync();
+        var bound = await client.GetStringAsync(OidcChallenge, Ct);
+        Assert.Contains("Sign in with Test provider", bound);
+        Assert.Contains("name=\"Password\"", bound);
+        var missingToken = await client.PostAsync(OidcChallenge, new FormUrlEncodedContent([]), Ct);
+        Assert.Equal(HttpStatusCode.BadRequest, missingToken.StatusCode);
+        Assert.Null(missingToken.Headers.Location);
+        await fixture.StartSignInAsync(client);
+    }
+
+    [Fact]
+    public async Task OidcSignIn_PostUsesTheSharedAuthenticationRateLimit()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        using var client = fixture.CreateClient(signedIn: false);
+        var page = await client.GetStringAsync(SignIn, Ct);
+        for (var request = 0; request < 8; request++)
+            Assert.Equal(HttpStatusCode.Redirect, (await PostSignInAsync(client, page)).StatusCode);
+
+        var limited = await PostSignInAsync(client, page);
+        Assert.Equal(HttpStatusCode.TooManyRequests, limited.StatusCode);
+        Assert.NotNull(limited.Headers.RetryAfter);
+    }
+
+    [Fact]
+    public async Task OidcSignIn_IssuesTheLocalAdminSessionAndChallengesAgainAfterSignOut()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        using var client = fixture.CreateClient(signedIn: false);
+        await fixture.ConfigureAsync();
+        await fixture.BindAsync();
+
+        var firstCallback = await fixture.StartSignInAsync(client);
+        var first = await client.GetAsync(firstCallback, Ct);
+        Assert.Contains(first.Headers.Location?.OriginalString, new[] { "/admin", "/admin/" });
+        Assert.Equal("admin", await ReadUsernameAsync(client));
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/auth/me", Ct)).StatusCode);
+        await client.GetAsync("/admin/auth/signout", Ct);
+        await AssertSignedOutAsync(client);
+        Assert.Equal(SignInFailure, (await client.GetAsync(firstCallback, Ct)).Headers.Location?.OriginalString);
+        await AssertSignedOutAsync(client);
+
+        var secondCallback = await fixture.StartSignInAsync(client);
+        Assert.NotEqual(firstCallback, secondCallback);
+        Assert.Equal(HttpStatusCode.Redirect, (await client.GetAsync(secondCallback, Ct)).StatusCode);
+        Assert.Equal("admin", await ReadUsernameAsync(client));
+    }
+
+    [Theory]
+    [InlineData("issuer")]
+    [InlineData("subject")]
+    [InlineData("bound-issuer")]
+    [InlineData("provider-cancel")]
+    [InlineData("provider-error")]
+    [InlineData("expired")]
+    [InlineData("state")]
+    [InlineData("other-browser")]
+    [InlineData("before-callback")]
+    [InlineData("during-callback")]
+    public async Task OidcSignIn_RejectsAnInvalidCallbackWithoutIssuingAnAdminCookie(string fault)
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        using var client = fixture.CreateClient(signedIn: false);
+        using var other = fixture.CreateClient(signedIn: false);
+        await fixture.ConfigureAsync();
+        await fixture.BindAsync(fault == "bound-issuer" ? "https://PROVIDER.example" : Authority);
+        var callback = await fixture.StartSignInAsync(client, fault);
+        if (fault == "expired") fixture.Clock.Advance(TimeSpan.FromMinutes(11));
+        if (fault == "before-callback") await fixture.ReviseAsync();
+        if (fault == "during-callback") fixture.OnTokenRequest(fixture.ReviseAsync);
+
+        var callbackClient = fault == "other-browser" ? other : client;
+        var failed = await callbackClient.GetAsync(callback, Ct);
+        Assert.Equal(SignInFailure, failed.Headers.Location?.OriginalString);
+        var page = await callbackClient.GetStringAsync(failed.Headers.Location, Ct);
+        Assert.Contains("Third-party sign-in was unsuccessful.", page);
+        Assert.Contains("name=\"Password\"", page);
+        Assert.DoesNotContain("synthetic-provider-error", page);
+        await AssertSignedOutAsync(callbackClient);
+    }
+
+    [Theory]
+    [InlineData("Unbind")]
+    [InlineData("Delete")]
+    [InlineData("Rebind")]
+    public async Task OidcSession_AccountRefreshKeepsProvenanceAndBindingChangesRevokeIt(string change)
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        using var external = fixture.CreateClient(signedIn: false);
+        using var local = fixture.CreateClient();
+        await fixture.ConfigureAsync();
+        await fixture.BindAsync();
+        await external.GetAsync(await fixture.StartSignInAsync(external), Ct);
+        Assert.Equal("admin", await ReadUsernameAsync(external));
+
+        var accountPage = await external.GetStringAsync("/admin/Account", Ct);
+        using var update = new HttpRequestMessage(HttpMethod.Put, "/admin/api/account")
+        {
+            Content = JsonContent.Create(new { Username = "owner", CurrentPassword = Password })
+        };
+        update.Headers.Add("RequestVerificationToken", ReadValue(accountPage, "__RequestVerificationToken"));
+        Assert.Equal(HttpStatusCode.NoContent, (await external.SendAsync(update, Ct)).StatusCode);
+        Assert.Equal("owner", await ReadUsernameAsync(external));
+
+        var settings = await local.GetStringAsync(Management, Ct);
+        Assert.Equal(HttpStatusCode.Redirect, (await fixture.SaveAsync(local, settings, "rotated-secret")).StatusCode);
+        Assert.Equal("owner", await ReadUsernameAsync(external));
+
+        settings = await local.GetStringAsync(Management, Ct);
+        var fields = fixture.ProofFields(settings);
+        fields["ConfirmDelete"] = "true";
+        var handler = change == "Delete" ? "Delete" : "Unbind";
+        Assert.Equal(HttpStatusCode.Redirect, (await PostAsync(local, handler, settings, fields)).StatusCode);
+        if (change == "Rebind") await fixture.BindAsync();
+
+        await AssertSignedOutAsync(external);
+        Assert.Equal(HttpStatusCode.OK, (await local.GetAsync("/admin/api/account", Ct)).StatusCode);
+        var signInPage = await external.GetStringAsync(SignIn, Ct);
+        if (change != "Rebind") Assert.DoesNotContain("Sign in with Test provider", signInPage);
+    }
+
+    [Fact]
+    public async Task RemovedLocalAccount_RevokesBothSessionTypesEvenWhenTheUsernameIsReused()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        using var external = fixture.CreateClient(signedIn: false);
+        using var local = fixture.CreateClient();
+        await fixture.ConfigureAsync();
+        await fixture.BindAsync();
+        await external.GetAsync(await fixture.StartSignInAsync(external), Ct);
+        Assert.Equal("admin", await ReadUsernameAsync(external));
+        Assert.Equal("admin", await ReadUsernameAsync(local));
+
+        await fixture.RecreateAccountAsync();
+
+        await AssertSignedOutAsync(external);
+        await AssertSignedOutAsync(local);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RemovedLocalAccount_RevokesPendingAuthenticatorSessions(bool totpConfigured)
+    {
+        await using var fixture = await Fixture.CreateAsync(totpConfigured);
+        using var client = fixture.CreateClient(signedIn: false);
+        var signInPage = await client.GetStringAsync(SignIn, Ct);
+        var passwordResponse = await client.PostAsync(SignIn, new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["Username"] = "admin",
+            ["Password"] = Password,
+            ["__RequestVerificationToken"] = ReadValue(signInPage, "__RequestVerificationToken")
+        }), Ct);
+        Assert.Equal(HttpStatusCode.Redirect, passwordResponse.StatusCode);
+        var pendingPath = passwordResponse.Headers.Location!;
+        Assert.Contains(totpConfigured ? "verify-authenticator" : "setup-authenticator", pendingPath.OriginalString);
+        var pendingPage = await client.GetStringAsync(pendingPath, Ct);
+
+        await fixture.RecreateAccountAsync(totpConfigured);
+
+        var rejected = await client.PostAsync(pendingPath, new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["AuthenticatorCode"] = new Totp(Base32Encoding.ToBytes(TotpSecret)).ComputeTotp(),
+            ["__RequestVerificationToken"] = ReadValue(pendingPage, "__RequestVerificationToken")
+        }), Ct);
+        Assert.Equal(SignIn, rejected.Headers.Location?.OriginalString);
+        Assert.Equal(SignIn, (await client.GetAsync(pendingPath, Ct)).Headers.Location?.OriginalString);
+        await AssertSignedOutAsync(client);
+    }
+
+    private static async Task<string> ReadUsernameAsync(HttpClient client)
+    {
+        var account = await client.GetFromJsonAsync<Dictionary<string, string>>(IdentityEndpoint, Ct);
+        return account!["userName"];
+    }
+
+    private static async Task AssertSignedOutAsync(HttpClient client) =>
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/admin/api/account", Ct)).StatusCode);
+
+    private static Task<HttpResponseMessage> PostSignInAsync(HttpClient client, string page) =>
+        client.PostAsync(OidcChallenge, new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["__RequestVerificationToken"] = ReadValue(page, "__RequestVerificationToken")
+        }), Ct);
+
     [Theory]
     [InlineData("127.0.0.1", false)]
     [InlineData("169.254.10.1", false)]
@@ -215,38 +413,39 @@ public class OidcBindingIntegrationTests
     {
         public TestClock Clock { get; } = factory.Services.GetRequiredService<TestClock>();
 
-        public static async Task<Fixture> CreateAsync()
+        public static async Task<Fixture> CreateAsync(bool totpConfigured = true)
         {
             var provider = new SyntheticProvider();
-            var name = Guid.NewGuid().ToString();
             var factory = AdminAuthorizationIntegrationTests.CreateFactory(
                 settings: new Dictionary<string, string> { ["Authentication:Totp:Enabled"] = "true" },
                 configureTestServices: services =>
                 {
-                    services.RemoveAll<DbContextOptions<ElfDbContext>>();
-                    services.RemoveAll<IDbContextOptionsConfiguration<ElfDbContext>>();
-                    services.AddDbContext<ElfDbContext>(options => options.UseInMemoryDatabase(name));
+                    services.RemoveAll<ILocalAccountStore>();
+                    services.AddScoped<ILocalAccountStore, LocalAccountStore>();
                     services.AddSingleton<TestClock>();
                     services.AddSingleton<TimeProvider>(sp => sp.GetRequiredService<TestClock>());
                     services.AddSingleton<OidcPublicEndpoints, TestPublicEndpoints>();
-                    services.AddHttpClient(OidcBindingProtocol.BackchannelClient)
+                    services.AddHttpClient(OidcProtocol.BackchannelClient)
                         .ConfigurePrimaryHttpMessageHandler(() => provider);
                 });
             using var scope = factory.Services.CreateScope();
             var services = scope.ServiceProvider;
-            var account = new LocalAccountSettings { Username = "admin", TotpSecret = TotpSecret, IsTotpEnabled = true };
+            var account = new LocalAccountSettings { Username = "admin", TotpSecret = TotpSecret, IsTotpEnabled = totpConfigured };
             account.PasswordHash = services.GetRequiredService<ILocalAccountPasswordService>().HashPassword(account, Password);
             await services.GetRequiredService<ILocalAccountStore>().SaveAsync(account, Ct);
             return new Fixture(factory, provider, account);
         }
 
-        public HttpClient CreateClient()
+        public HttpClient CreateClient(bool signedIn = true)
         {
             var client = factory.CreateClient(new WebApplicationFactoryClientOptions
             {
                 AllowAutoRedirect = false,
                 BaseAddress = new Uri(Origin)
             });
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("Elf-Oidc-Test/1.0");
+            if (!signedIn) return client;
+
             var cookie = factory.Services.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>().Get(ElfAuthSchemes.Local);
             var principal = LocalAccountPrincipalFactory.CreateSession(account);
             var ticket = cookie.TicketDataFormat.Protect(new AuthenticationTicket(principal, ElfAuthSchemes.Local));
@@ -273,6 +472,61 @@ public class OidcBindingIntegrationTests
 
         public Task<HttpResponseMessage> SaveAsync(HttpClient client, string page, string? secret = null) =>
             PostAsync(client, "Save", page, ProviderFields(page, secret));
+
+        public async Task ConfigureAsync()
+        {
+            using var scope = factory.Services.CreateScope();
+            await scope.ServiceProvider.GetRequiredService<OidcProviderStore>()
+                .SaveAsync(account.Id, null, "Test provider", Authority, ClientId, ClientSecret, Ct);
+        }
+
+        public async Task BindAsync(string issuer = Authority)
+        {
+            using var scope = factory.Services.CreateScope();
+            var store = scope.ServiceProvider.GetRequiredService<OidcProviderStore>();
+            var settings = (await store.ReadAsync(account.Id, Ct))!;
+            await store.BindAsync(account.Id, settings.Revision, issuer, "synthetic-identity", "Display only", Ct);
+        }
+
+        public async Task ReviseAsync()
+        {
+            using var scope = factory.Services.CreateScope();
+            var store = scope.ServiceProvider.GetRequiredService<OidcProviderStore>();
+            var settings = (await store.ReadAsync(account.Id, Ct))!;
+            await store.SaveAsync(account.Id, settings.Revision, "Renamed test provider", Authority, ClientId, null, Ct);
+        }
+
+        public async Task RecreateAccountAsync(bool totpConfigured = false)
+        {
+            using var scope = factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<ElfDbContext>();
+            var accountRow = await db.ElfConfiguration.SingleAsync(Ct);
+            await db.OidcProvider.LoadAsync(Ct);
+            db.ElfConfiguration.Remove(accountRow);
+            await db.SaveChangesAsync(Ct);
+            var replacement = new LocalAccountSettings
+            {
+                Username = account.Username,
+                PasswordHash = account.PasswordHash,
+                TotpSecret = TotpSecret,
+                IsTotpEnabled = totpConfigured
+            };
+            await scope.ServiceProvider.GetRequiredService<ILocalAccountStore>().SaveAsync(replacement, Ct);
+            Assert.NotEqual(account.Id, replacement.Id);
+        }
+
+        public void OnTokenRequest(Func<Task> callback) => provider.OnTokenRequest = callback;
+
+        public async Task<Uri> StartSignInAsync(HttpClient client, string fault = "")
+        {
+            var page = await client.GetStringAsync(SignIn, Ct);
+            var challenge = await PostSignInAsync(client, page);
+            Assert.Equal(HttpStatusCode.Redirect, challenge.StatusCode);
+            var redirect = challenge.Headers.Location!;
+            Assert.Equal($"{Authority}/authorize", redirect.GetLeftPart(UriPartial.Path));
+            Assert.Equal("login", QueryHelpers.ParseQuery(redirect.Query)["prompt"].ToString());
+            return provider.CreateCallback(redirect, fault);
+        }
 
         public async Task<(Uri Callback, string Revision)> StartAsync(HttpClient client, string fault = "")
         {
@@ -318,6 +572,8 @@ public class OidcBindingIntegrationTests
         private readonly RSA _signingKey = RSA.Create(2048);
         private readonly ConcurrentDictionary<string, Authorization> _codes = [];
 
+        public Func<Task>? OnTokenRequest { get; set; }
+
         public Uri CreateCallback(Uri challenge, string fault)
         {
             var parameters = QueryHelpers.ParseQuery(challenge.Query);
@@ -325,10 +581,17 @@ public class OidcBindingIntegrationTests
             Assert.Equal("S256", parameters["code_challenge_method"].ToString());
             Assert.Equal($"{Origin}/admin/signin-oidc", parameters["redirect_uri"].ToString());
             Assert.False(string.IsNullOrWhiteSpace(parameters["nonce"]));
+            var state = fault == "state" ? "invalid" : parameters["state"].ToString();
+            if (fault is "provider-cancel" or "provider-error")
+            {
+                return new Uri(QueryHelpers.AddQueryString(parameters["redirect_uri"].ToString(),
+                    new Dictionary<string, string?> { ["error"] = fault == "provider-cancel" ? "access_denied" : "server_error",
+                        ["error_description"] = "synthetic-provider-error", ["state"] = state }));
+            }
             var code = Guid.NewGuid().ToString("N");
             _codes[code] = new(parameters["nonce"].ToString(), parameters["code_challenge"].ToString(), fault);
             return new Uri(QueryHelpers.AddQueryString(parameters["redirect_uri"].ToString(),
-                new Dictionary<string, string?> { ["code"] = code, ["state"] = fault == "state" ? "invalid" : parameters["state"].ToString() }));
+                new Dictionary<string, string?> { ["code"] = code, ["state"] = state }));
         }
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
@@ -364,6 +627,7 @@ public class OidcBindingIntegrationTests
             Assert.Equal($"{Origin}/admin/signin-oidc", fields["redirect_uri"].ToString());
             Assert.Equal(authorization.Challenge, Base64UrlEncoder.Encode(SHA256.HashData(
                 Encoding.ASCII.GetBytes(fields["code_verifier"].ToString()))));
+            if (OnTokenRequest is { } callback) await callback();
             using var wrongKey = authorization.Fault == "signature" ? RSA.Create(2048) : null;
             var key = new RsaSecurityKey(wrongKey ?? _signingKey) { KeyId = "fixture" };
             var now = DateTime.UtcNow;
@@ -371,7 +635,7 @@ public class OidcBindingIntegrationTests
                 authorization.Fault == "issuer" ? "https://different.example" : Authority,
                 authorization.Fault == "audience" ? "another-client" : ClientId,
                 [
-                    new Claim("sub", "synthetic-identity"),
+                    new Claim("sub", authorization.Fault == "subject" ? "Synthetic-identity" : "synthetic-identity"),
                     new Claim("preferred_username", "Synthetic identity"),
                     new Claim("nonce", authorization.Fault == "nonce" ? "invalid" : authorization.Nonce),
                     new Claim("iat", new DateTimeOffset(now).ToUnixTimeSeconds().ToString(), ClaimValueTypes.Integer64)

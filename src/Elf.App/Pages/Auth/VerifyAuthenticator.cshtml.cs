@@ -25,7 +25,8 @@ public class VerifyAuthenticatorModel(
     public async Task<IActionResult> OnGetAsync()
     {
         var account = await localAccountStore.GetAsync(HttpContext.RequestAborted);
-        if (account is null || !account.IsTotpConfigured)
+        if (account is null || !account.IsTotpConfigured ||
+            !LocalAccountPrincipalFactory.MatchesAccount(User, account, ElfAuthSchemes.LocalAccountTwoFactor))
         {
             return RedirectToPage("/Auth/SignIn");
         }
@@ -36,7 +37,8 @@ public class VerifyAuthenticatorModel(
     public async Task<IActionResult> OnPostAsync()
     {
         var account = await localAccountStore.GetAsync(HttpContext.RequestAborted);
-        if (account is null || !account.IsTotpConfigured)
+        if (account is null || !account.IsTotpConfigured ||
+            !LocalAccountPrincipalFactory.MatchesAccount(User, account, ElfAuthSchemes.LocalAccountTwoFactor))
         {
             return RedirectToPage("/Auth/SignIn");
         }

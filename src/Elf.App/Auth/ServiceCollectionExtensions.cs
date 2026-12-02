@@ -18,9 +18,10 @@ public static class ServiceCollectionExtensions
         services.AddScoped<OidcProviderStore>();
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<OidcBindingFlow>();
-        services.AddScoped<OidcBindingProtocol>();
+        services.AddScoped<OidcProtocol>();
+        services.AddScoped<LocalAccountCookieEvents>();
         services.AddSingleton<OidcPublicEndpoints>();
-        services.AddHttpClient(OidcBindingProtocol.BackchannelClient, client => client.Timeout = TimeSpan.FromSeconds(20))
+        services.AddHttpClient(OidcProtocol.BackchannelClient, client => client.Timeout = TimeSpan.FromSeconds(20))
             .ConfigurePrimaryHttpMessageHandler(() => new OidcPublicBackchannel())
             .RemoveAllLoggers();
         services.AddDataProtection()
@@ -58,10 +59,6 @@ public static class ServiceCollectionExtensions
         options.AccessDeniedPath = "/auth/accessdenied";
         options.LoginPath = "/auth/signin";
         options.LogoutPath = "/auth/signout";
-        options.Events.OnSigningOut = context =>
-        {
-            context.HttpContext.RequestServices.GetRequiredService<OidcBindingFlow>().Cancel(context.HttpContext.User);
-            return Task.CompletedTask;
-        };
+        options.EventsType = typeof(LocalAccountCookieEvents);
     }
 }

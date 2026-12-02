@@ -145,7 +145,7 @@ public class AuthPageModelTests
     [Fact]
     public async Task SetupAuthenticator_OnGetAsync_WhenSecretIsMissing_GeneratesAndStoresSecret()
     {
-        var account = new LocalAccountSettings { Username = "admin", PasswordHash = "hash" };
+        var account = new LocalAccountSettings { Id = Guid.NewGuid(), Username = "admin", PasswordHash = "hash" };
         var store = new FakeLocalAccountStore(account);
         var model = CreateSetupAuthenticatorModel(store, new FakeTotpService
         {
@@ -167,6 +167,7 @@ public class AuthPageModelTests
     {
         var account = new LocalAccountSettings
         {
+            Id = Guid.NewGuid(),
             Username = "admin",
             PasswordHash = "hash",
             TotpSecret = "ABCDEF234567"
@@ -201,6 +202,7 @@ public class AuthPageModelTests
     {
         var account = new LocalAccountSettings
         {
+            Id = Guid.NewGuid(),
             Username = "admin",
             PasswordHash = "hash",
             TotpSecret = "ABCDEF234567",
@@ -373,6 +375,7 @@ public class AuthPageModelTests
     {
         var account = new LocalAccountSettings
         {
+            Id = Guid.NewGuid(),
             Username = "admin",
             TotpSecret = isTotpEnabled ? "ABCDEF234567" : string.Empty,
             IsTotpEnabled = isTotpEnabled
@@ -392,15 +395,18 @@ public class AuthPageModelTests
             Options.Create(authenticationSettings ?? new AuthenticationSettings()),
             store,
             passwordService,
+            null,
+            null,
             NullLogger<SignInModel>.Instance);
 
         SetHttpContext(model, authenticationService);
+        model.Request.Scheme = "http";
 
         return model;
     }
 
     private static SetupAuthenticatorModel CreateSetupAuthenticatorModel(
-        ILocalAccountStore store,
+        FakeLocalAccountStore store,
         ILocalAccountTotpService totpService,
         Mock<IAuthenticationService> authenticationService = null,
         AuthenticationSettings authenticationSettings = null)
@@ -412,12 +418,13 @@ public class AuthPageModelTests
             NullLogger<SetupAuthenticatorModel>.Instance);
 
         SetHttpContext(model, authenticationService ?? CreateAuthenticationService());
+        model.HttpContext.User = LocalAccountPrincipalFactory.CreatePendingSession(store.Account, ElfAuthSchemes.LocalAccountSetup);
 
         return model;
     }
 
     private static VerifyAuthenticatorModel CreateVerifyAuthenticatorModel(
-        ILocalAccountStore store,
+        FakeLocalAccountStore store,
         ILocalAccountTotpService totpService,
         Mock<IAuthenticationService> authenticationService = null)
     {
@@ -427,6 +434,7 @@ public class AuthPageModelTests
             NullLogger<VerifyAuthenticatorModel>.Instance);
 
         SetHttpContext(model, authenticationService ?? CreateAuthenticationService());
+        model.HttpContext.User = LocalAccountPrincipalFactory.CreatePendingSession(store.Account, ElfAuthSchemes.LocalAccountTwoFactor);
 
         return model;
     }
@@ -445,7 +453,7 @@ public class AuthPageModelTests
     }
 
     private static AccountController CreateAccountController(
-        ILocalAccountStore localAccountStore,
+        FakeLocalAccountStore localAccountStore,
         ILocalAccountPasswordService passwordService,
         Mock<IAuthenticationService> authenticationService = null)
     {
@@ -458,6 +466,8 @@ public class AuthPageModelTests
         {
             HttpContext = httpContext
         };
+
+        httpContext.User = LocalAccountPrincipalFactory.CreateSession(localAccountStore.Account);
 
         return controller;
     }
@@ -507,13 +517,14 @@ public class AuthPageModelTests
 
     private sealed class FakeLocalAccountStore(LocalAccountSettings account) : ILocalAccountStore
     {
+        public LocalAccountSettings Account { get; } = account;
         public int SaveCount { get; private set; }
 
         public Task<LocalAccountSettings> GetAsync(CancellationToken ct = default) =>
-            Task.FromResult(account);
+            Task.FromResult(Account);
 
         public Task<LocalAccountSettings> GetOrCreateAsync(CancellationToken ct = default) =>
-            Task.FromResult(account);
+            Task.FromResult(Account);
 
         public Task SaveAsync(LocalAccountSettings account, CancellationToken ct = default)
         {

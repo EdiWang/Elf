@@ -15,6 +15,8 @@ public class SignInModel(
     IOptions<AuthenticationSettings> authSettings,
     ILocalAccountStore localAccountStore,
     ILocalAccountPasswordService passwordService,
+    OidcProviderStore providers,
+    OidcProtocol protocol,
     ILogger<SignInModel> logger) : PageModel
 {
     private readonly AuthenticationSettings _authenticationSettings = authSettings.Value;
@@ -34,10 +36,22 @@ public class SignInModel(
     [MaxLength(128)]
     public string Password { get; set; }
 
-    public async Task<IActionResult> OnGetAsync()
+    public string OidcProviderName { get; private set; }
+    public bool OidcFailed { get; private set; }
+
+    public async Task<IActionResult> OnGetAsync(bool oidcFailed = false)
     {
-        await SignOutLocalCookiesAsync();
-        return Page();
+        OidcFailed = oidcFailed;
+        if (!oidcFailed) await SignOutLocalCookiesAsync();
+        return await LoadPageAsync();
+    }
+
+    public async Task<IActionResult> OnPostOidcAsync()
+    {
+        if (User.Identity?.IsAuthenticated == true) return RedirectToPage("/Index");
+        return await protocol.StartSignInAsync(HttpContext)
+            ? new EmptyResult()
+            : RedirectToPage("/Auth/SignIn", new { oidcFailed = true });
     }
 
     public async Task<IActionResult> OnPostAsync()
@@ -50,7 +64,7 @@ public class SignInModel(
         if (!ModelState.IsValid)
         {
             Response.StatusCode = StatusCodes.Status400BadRequest;
-            return Page();
+            return await LoadPageAsync();
         }
 
         var account = await localAccountStore.GetOrCreateAsync(HttpContext.RequestAborted);
@@ -58,7 +72,7 @@ public class SignInModel(
         {
             logger.LogWarning("Local account sign-in failed because the account is not initialized.");
             ModelState.AddModelError(string.Empty, "Local account is not initialized.");
-            return Page();
+            return await LoadPageAsync();
         }
 
         if (!string.Equals(account.Username, Username?.Trim(), StringComparison.Ordinal) ||
@@ -66,7 +80,7 @@ public class SignInModel(
         {
             logger.LogWarning("Login failed for local account '{Username}'", Username);
             ModelState.AddModelError(string.Empty, "Invalid login attempt.");
-            return Page();
+            return await LoadPageAsync();
         }
 
         if (!_authenticationSettings.Totp.Enabled)
@@ -80,13 +94,20 @@ public class SignInModel(
         if (!account.IsTotpConfigured)
         {
             await HttpContext.SignOutAsync(ElfAuthSchemes.LocalAccountTwoFactor);
-            await SignInSetupAsync(account.Username);
+            await SignInPendingAsync(account, ElfAuthSchemes.LocalAccountSetup);
             return RedirectToPage("/Auth/SetupAuthenticator");
         }
 
         await HttpContext.SignOutAsync(ElfAuthSchemes.LocalAccountSetup);
-        await SignInTwoFactorAsync(account.Username);
+        await SignInPendingAsync(account, ElfAuthSchemes.LocalAccountTwoFactor);
         return RedirectToPage("/Auth/VerifyAuthenticator");
+    }
+
+    private async Task<IActionResult> LoadPageAsync()
+    {
+        if (Request.IsHttps)
+            OidcProviderName = (await providers.ReadSignInBindingAsync(HttpContext.RequestAborted))?.DisplayName;
+        return Page();
     }
 
     private async Task SignOutLocalCookiesAsync()
@@ -96,16 +117,10 @@ public class SignInModel(
         await HttpContext.SignOutAsync(ElfAuthSchemes.LocalAccountTwoFactor);
     }
 
-    private async Task SignInSetupAsync(string username)
+    private async Task SignInPendingAsync(LocalAccountSettings account, string scheme)
     {
-        var principal = LocalAccountPrincipalFactory.Create(username, ElfAuthSchemes.LocalAccountSetup);
-        await HttpContext.SignInAsync(ElfAuthSchemes.LocalAccountSetup, principal);
-    }
-
-    private async Task SignInTwoFactorAsync(string username)
-    {
-        var principal = LocalAccountPrincipalFactory.Create(username, ElfAuthSchemes.LocalAccountTwoFactor);
-        await HttpContext.SignInAsync(ElfAuthSchemes.LocalAccountTwoFactor, principal);
+        var principal = LocalAccountPrincipalFactory.CreatePendingSession(account, scheme);
+        await HttpContext.SignInAsync(scheme, principal);
     }
 
     private async Task SignInAdminAsync(LocalAccountSettings account)

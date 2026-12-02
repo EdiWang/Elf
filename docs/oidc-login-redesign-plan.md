@@ -1,6 +1,6 @@
 # Elf Local Account and OIDC Sign-In Redesign
 
-B0, B1, and B2 have been accepted. B3 is awaiting acceptance. B4–B5 are pending. Last updated December 2, 2026 (Asia/Taipei).
+B0–B3 have been accepted. B4 is awaiting acceptance. B5 is pending. Last updated December 2, 2026 (Asia/Taipei).
 
 ## Confirmed requirements
 
@@ -43,8 +43,8 @@ B0, B1, and B2 have been accepted. B3 is awaiting acceptance. B4–B5 are pendin
 | B0 Baseline | Accepted | 234 passed, 0 failed, 0 skipped. Real-database HTTP checks passed on SQL Server LocalDB and PostgreSQL. | `docs: translate delivery plans and record B0 acceptance` | Accepted on December 2, 2026 |
 | B1 Local sign-in and legacy mode removal | Accepted | 216 passed, 0 failed, 0 skipped. PostgreSQL HTTP, Edge sign-in and Account navigation, and Compose checks passed. | `cea6b28a` | Accepted on December 2, 2026 |
 | B2 Provider settings and key persistence | Accepted | 223 passed, 0 failed, 0 skipped. SQL Server and PostgreSQL passed fresh installs, repeated upgrades, native backup restores, and key loss recovery. | `c514d06b` | Accepted on December 2, 2026 |
-| B3 Settings and binding | Awaiting acceptance | 250 passed, 0 failed, 0 skipped. HTTPS browser binding lifecycle and synthetic-provider integration passed. | `auth: add OIDC provider management and binding` | Wait for B3 acceptance |
-| B4 Third-party sign-in and session revocation | Pending | Pending | Pending | Wait for B3 acceptance |
+| B3 Settings and binding | Accepted | 250 passed, 0 failed, 0 skipped. HTTPS browser binding lifecycle and synthetic-provider integration passed. | `612e72a8` | Accepted |
+| B4 Third-party sign-in and session revocation | Awaiting acceptance | 270 passed, 0 failed, 0 skipped. Synthetic-provider integration and the proxied HTTPS browser flow passed. | `auth: add bound OIDC sign-in and session revocation` | Wait for B4 acceptance |
 | B5 Upgrade and release rehearsal | Pending | Pending | Pending | Wait for B4 acceptance |
 
 ## B0 Establish the test and upgrade baseline
@@ -116,6 +116,13 @@ Browser interaction, a live provider, proxied HTTPS callbacks, the release image
 - Show the sign-in button only for an active binding. Start the challenge through an explicit antiforgery-protected and rate-limited action that sends `prompt=login`. Match the validated `iss` and `sub` against the current binding and create the administrator principal from the persisted local account. Tag the Elf Cookie with the OIDC session revision. Use the external account label for display.
 - Validate local and OIDC session provenance and match both to the stable local account ID. A session from a removed account loses access on the next authentication check. Elf sign-out clears the Elf session. Unbinding, deletion, or rebinding invalidates existing OIDC cookies on the next authentication check, including when the same identity is rebound. Preserve OIDC provenance and revision when an account update refreshes the cookie. Provider failure, cancellation, or a changed binding returns the user to local sign-in.
 - **Acceptance.** Run host integration tests through the actual ASP.NET Core OIDC handler and a controlled .NET test provider. Cover issuer and subject mismatch, configuration changes during callback, unbound attempts, the button and challenge state, `prompt=login`, repeated sign-in, and revocation. In the browser, verify both methods reach the same administrator, local sign-in is available after unbinding, the proxied callback uses HTTPS, and Admin remains under `/admin`. Verify live-provider reauthentication in B5.
+
+### B4 evidence
+
+- `dotnet test src/Elf.slnx` passed 270 tests with zero failures or skips. Host integration through ASP.NET Core's OpenID Connect handler covered the bound-only button, antiforgery, the shared sign-in rate limit, `prompt=login`, repeated sign-in, and callback failures for cancellation, provider errors, expiry, invalid state, missing browser correlation, and mismatched issuer or subject. A settings change before the callback or during token exchange rejected the original challenge.
+- The administrator ticket uses the stored local account ID and username. Integration tests verified that updating the account refreshes the cookie with its OIDC session revision, secret rotation keeps the session valid, and unbinding, deletion, or rebinding the same identity revokes the old OIDC cookie at the next authentication check. Recreating the local account with the same name revoked both administrator session types as well as pending authenticator setup and verification. Writes from the replaced account cannot update the replacement.
+- Playwright CLI drove Edge through an isolated HTTPS reverse proxy with an HTTP Kestrel backend and a synthetic provider. Both methods reached the same administrator under `/admin`. The browser used the public HTTPS `/admin/signin-oidc` callback and sent `prompt=login`. After unbinding, an API request from the OIDC session returned 401, the provider button disappeared, and local password and TOTP sign-in succeeded. The identity route outside `/admin` returned 404. The browser reported zero uncaught page errors.
+- The application uses the B2 database schema. Production proxy and live-provider verification are scheduled for B5.
 
 ## B5 Rehearse manual upgrades and release
 

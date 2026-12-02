@@ -76,6 +76,25 @@ public class LocalAccountStoreTests
     }
 
     [Fact]
+    public async Task SaveAsync_RejectsUpdatesFromTheAccountThatWasReplaced()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var dbContext = CreateDbContext();
+        var store = CreateStore(dbContext);
+        var original = new LocalAccountSettings { Username = "admin", PasswordHash = "original-hash" };
+        await store.SaveAsync(original, ct);
+        dbContext.ElfConfiguration.Remove(await dbContext.ElfConfiguration.SingleAsync(ct));
+        await dbContext.SaveChangesAsync(ct);
+        var replacement = new LocalAccountSettings { Username = original.Username, PasswordHash = "replacement-hash" };
+        await store.SaveAsync(replacement, ct);
+
+        await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => store.SaveAsync(original, ct));
+        var stored = await store.GetAsync(ct);
+        Assert.Equal(replacement.Id, stored.Id);
+        Assert.Equal(replacement.PasswordHash, stored.PasswordHash);
+    }
+
+    [Fact]
     public async Task GetOrCreateAsync_WhenBootstrapPasswordIsConfigured_CreatesLocalAccount()
     {
         await using var dbContext = CreateDbContext();

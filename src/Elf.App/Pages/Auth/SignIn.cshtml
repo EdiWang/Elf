@@ -28,6 +28,11 @@
                 </div>
             </div>
 
+            @if (Model.OidcFailed)
+            {
+                <p role="alert" class="auth-validation">Third-party sign-in was unsuccessful. You can sign in with your local administrator account.</p>
+            }
+
             <form method="post" class="auth-form">
                 <div asp-validation-summary="All" class="auth-validation"></div>
 
@@ -53,6 +58,14 @@
                     Sign in
                 </fluent-button>
             </form>
+            @if (Model.OidcProviderName is { } providerName)
+            {
+                <form method="post" asp-page-handler="Oidc" class="auth-form auth-oidc">
+                    <fluent-button appearance="outline" type="submit" class="auth-submit">
+                        Sign in with @providerName
+                    </fluent-button>
+                </form>
+            }
         </section>
     </main>
 

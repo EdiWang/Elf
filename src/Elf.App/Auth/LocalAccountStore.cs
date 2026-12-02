@@ -95,6 +95,11 @@ public class LocalAccountStore(
         var entity = await dbContext.ElfConfiguration
             .FirstOrDefaultAsync(c => c.CfgKey == ConfigurationKey, ct);
 
+        if (account.Id != Guid.Empty && account.Id != entity?.LocalAccountId)
+        {
+            throw new DbUpdateConcurrencyException("The local account changed. Sign in again.");
+        }
+
         if (entity is null)
         {
             entity = new ElfConfigurationEntity

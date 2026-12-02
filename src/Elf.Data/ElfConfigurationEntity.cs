@@ -24,6 +24,7 @@ internal class ElfConfigurationEntityConfiguration(string providerName) : IEntit
         builder.ToTable("ElfConfiguration");
         builder.Property(e => e.CfgKey).HasMaxLength(64).IsUnicode(false);
         builder.HasAlternateKey(e => e.LocalAccountId);
+        builder.Property(e => e.LocalAccountId).IsConcurrencyToken();
 
         if (EfProviderNames.IsSqlServer(providerName))
         {

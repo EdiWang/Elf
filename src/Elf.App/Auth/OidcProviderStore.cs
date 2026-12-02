@@ -10,6 +10,9 @@ namespace Elf.App.Auth;
 public sealed record OidcProviderSettings(
     Guid Revision, string DisplayName, string Authority, string ClientId, string? AccountLabel);
 
+internal sealed record OidcSignInBinding(
+    Guid AccountId, Guid ProviderRevision, Guid SessionRevision, string DisplayName, string Issuer, string Subject);
+
 internal sealed class OidcProviderCredentials(string authority, string clientId, string clientSecret)
 {
     public string Authority { get; } = authority;
@@ -27,6 +30,16 @@ public sealed class OidcProviderStore(ElfDbContext dbContext, IDataProtectionPro
             .Select(row => new OidcProviderSettings(
                 row.Revision, row.DisplayName, row.Authority, row.ClientId, row.AccountLabel))
             .SingleOrDefaultAsync(ct);
+
+    internal Task<OidcSignInBinding?> ReadSignInBindingAsync(CancellationToken ct) =>
+        dbContext.OidcProvider.AsNoTracking()
+            .Where(row => row.SessionRevision.HasValue && row.Issuer != null && row.Subject != null)
+            .Select(row => new OidcSignInBinding(row.LocalAccountId, row.Revision, row.SessionRevision!.Value,
+                row.DisplayName, row.Issuer!, row.Subject!))
+            .SingleOrDefaultAsync(ct);
+
+    internal Task<bool> HasSessionRevisionAsync(Guid accountId, Guid revision, CancellationToken ct) =>
+        dbContext.OidcProvider.AnyAsync(row => row.LocalAccountId == accountId && row.SessionRevision == revision, ct);
 
     internal async Task<OidcProviderCredentials?> ReadCredentialsAsync(Guid accountId, Guid revision, CancellationToken ct)
     {

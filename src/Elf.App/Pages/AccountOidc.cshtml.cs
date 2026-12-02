@@ -22,7 +22,7 @@ public sealed class AccountOidcModel(
     IOptions<AuthenticationSettings> authentication,
     OidcProviderStore store,
     OidcBindingFlow flow,
-    OidcBindingProtocol protocol,
+    OidcProtocol protocol,
     ILogger<AccountOidcModel> logger) : PageModel
 {
     [BindProperty] public Guid? Revision { get; set; }
@@ -65,7 +65,7 @@ public sealed class AccountOidcModel(
         if (!Request.IsHttps)
             return await ShowErrorAsync("Open Elf over HTTPS to bind an external account.");
 
-        return await protocol.StartAsync(HttpContext, account, settings.Revision)
+        return await protocol.StartBindingAsync(HttpContext, account, settings.Revision)
             ? new EmptyResult()
             : await ShowErrorAsync("The provider could not start binding. Check its settings and client secret, then try again.");
     }

@@ -20,6 +20,8 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
@@ -36,6 +38,8 @@ namespace Elf.App.Tests;
 
 public class AdminAuthorizationIntegrationTests
 {
+    private static readonly Guid AccountId = Guid.NewGuid();
+
     [Theory]
     [InlineData("/admin")]
     [InlineData("/admin/")]
@@ -105,6 +109,7 @@ public class AdminAuthorizationIntegrationTests
     {
         var account = new LocalAccountSettings
         {
+            Id = AccountId,
             Username = "admin",
             TotpSecret = new LocalAccountTotpService().GenerateSecret(),
             IsTotpEnabled = totpConfigured
@@ -639,6 +644,7 @@ public class AdminAuthorizationIntegrationTests
         new WebApplicationFactory<Program>()
             .WithWebHostBuilder(builder =>
             {
+                var testDatabase = Guid.NewGuid().ToString();
                 builder.UseSetting("DefaultRedirectionUrl", "https://fallback.example/not-found");
                 builder.UseSetting("FeatureManagement:EnableTracking", "false");
                 builder.UseSetting(
@@ -654,6 +660,14 @@ public class AdminAuthorizationIntegrationTests
                     UseSuccessfulStartupInitializer(services);
                     services.PostConfigure<KeyManagementOptions>(options =>
                         options.XmlRepository = new TestKeyRepository());
+                    services.RemoveAll<DbContextOptions<ElfDbContext>>();
+                    services.RemoveAll<IDbContextOptionsConfiguration<ElfDbContext>>();
+                    services.AddDbContext<ElfDbContext>(options => options.UseInMemoryDatabase(testDatabase));
+                    var accounts = new Mock<ILocalAccountStore>();
+                    accounts.Setup(x => x.GetAsync(It.IsAny<CancellationToken>()))
+                        .ReturnsAsync(new LocalAccountSettings { Id = AccountId, Username = "admin" });
+                    services.RemoveAll<ILocalAccountStore>();
+                    services.AddSingleton(accounts.Object);
                     services.RemoveAll<IQueryMediator>();
                     services.AddSingleton<TestQueryMediator>();
                     services.AddSingleton<IQueryMediator>(serviceProvider =>
@@ -666,7 +680,7 @@ public class AdminAuthorizationIntegrationTests
     {
         var client = factory.CreateClient(options);
         var cookie = factory.Services.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>().Get(ElfAuthSchemes.Local);
-        var principal = LocalAccountPrincipalFactory.Create("admin", ElfAuthSchemes.Local);
+        var principal = LocalAccountPrincipalFactory.CreateSession(new LocalAccountSettings { Id = AccountId, Username = "admin" });
         var ticket = cookie.TicketDataFormat.Protect(new AuthenticationTicket(principal, ElfAuthSchemes.Local));
         client.DefaultRequestHeaders.Add("Cookie", $"{cookie.Cookie.Name}={ticket}");
         return client;

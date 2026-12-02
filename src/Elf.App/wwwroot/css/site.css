@@ -630,6 +630,10 @@ main {
     width: 100%;
 }
 
+.auth-oidc {
+    margin-top: 14px;
+}
+
 .auth-submit {
     justify-self: stretch;
 }

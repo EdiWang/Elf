@@ -85,14 +85,13 @@ public sealed class OidcBindingFlow(IMemoryCache cache, TimeProvider clock)
         cache.Set(new AttemptKey(attempt.SessionId), attempt, attempt.Expires);
 
     private static Guid? ReadSession(ClaimsPrincipal user, LocalAccountSettings account) =>
-        account.Id != Guid.Empty &&
-        user.FindFirstValue(ClaimTypes.NameIdentifier) == account.Id.ToString()
+        LocalAccountPrincipalFactory.MatchesAccount(user, account, ElfAuthSchemes.Local)
             ? ReadSession(user)
             : null;
 
     private static Guid? ReadSession(ClaimsPrincipal user) =>
         user.Identity?.AuthenticationType == ElfAuthSchemes.Local &&
-        Guid.TryParse(user.FindFirstValue(LocalAccountPrincipalFactory.SessionClaim), out var session)
+        Guid.TryParse(user.FindFirstValue(LocalAccountPrincipalFactory.SessionClaim), out var session) && session != Guid.Empty
             ? session
             : null;
 
