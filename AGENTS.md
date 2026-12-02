@@ -54,6 +54,7 @@
 - Preserve accessibility attributes already used in the UI, including `aria-*`, `role`, labels, disabled states, and screen-reader-only text.
 
 ## Coding Style
+- Write repository documentation, code comments, and user-facing application text in English.
 - Target `net10.0` and keep implicit usings enabled.
 - Follow the existing C# style: file-scoped namespaces, records for LiteBus messages, constructor injection, async/await, and cancellation tokens in handlers where available.
 - Prefer clear method names and small private helpers in controllers and handlers when a flow has multiple decision points.
