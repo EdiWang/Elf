@@ -677,8 +677,12 @@ public class OidcBindingIntegrationTests
             if (fault is "provider-cancel" or "provider-error")
             {
                 return new Uri(QueryHelpers.AddQueryString(parameters["redirect_uri"].ToString(),
-                    new Dictionary<string, string?> { ["error"] = fault == "provider-cancel" ? "access_denied" : "server_error",
-                        ["error_description"] = "synthetic-provider-error", ["state"] = state }));
+                    new Dictionary<string, string?>
+                    {
+                        ["error"] = fault == "provider-cancel" ? "access_denied" : "server_error",
+                        ["error_description"] = "synthetic-provider-error",
+                        ["state"] = state
+                    }));
             }
             var code = Guid.NewGuid().ToString("N");
             _codes[code] = new(parameters["nonce"].ToString(), parameters["code_challenge"].ToString(), fault);
@@ -704,8 +708,11 @@ public class OidcBindingIntegrationTests
             if (endpoint == "/keys")
             {
                 var parameters = _signingKey.ExportParameters(false);
-                return Json(new { keys = new[] { new { kty = "RSA", kid = "fixture", alg = "RS256",
-                    n = Base64UrlEncoder.Encode(parameters.Modulus!), e = Base64UrlEncoder.Encode(parameters.Exponent!) } } });
+                return Json(new
+                {
+                    keys = new[] { new { kty = "RSA", kid = "fixture", alg = "RS256",
+                    n = Base64UrlEncoder.Encode(parameters.Modulus!), e = Base64UrlEncoder.Encode(parameters.Exponent!) } }
+                });
             }
 
             Assert.Equal("/token", endpoint);
