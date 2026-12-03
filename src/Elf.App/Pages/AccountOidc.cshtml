@@ -4,6 +4,11 @@
     ViewData["Title"] = "Third-party sign-in";
     var provider = Model.Settings;
     var step = Model.Step;
+    var canUnbind = Model.CanManage && provider is not null && step == OidcSettingsStep.Manage;
+    var canDelete = Model.CanManage && provider is not null && Model.AttemptId is null &&
+        step is OidcSettingsStep.Bind or OidcSettingsStep.Manage;
+    var unbindError = canUnbind && Model.RequestedAction == "Unbind" && !ViewData.ModelState.IsValid;
+    var deleteError = canDelete && Model.RequestedAction == "Delete" && !ViewData.ModelState.IsValid;
 }
 
 @section navbarBack {
@@ -31,7 +36,7 @@
         </ol>
     }
 
-    @if (!ViewData.ModelState.IsValid)
+    @if (!ViewData.ModelState.IsValid && !unbindError && !deleteError)
     {
         <div class="account-callout danger" asp-validation-summary="ModelOnly" role="alert" tabindex="-1" data-oidc-errors></div>
     }
@@ -56,7 +61,7 @@
                     <span id="oidc-copy-status" class="muted-text" role="status"></span>
                 </div>
 
-                <form method="post" asp-page-handler="Save" class="account-form">
+                <form id="oidc-save-provider" method="post" asp-page-handler="Save" class="account-form">
                     <input type="hidden" name="Revision" value="@provider?.Revision" />
                     <div class="form-grid two-even">
                         <fluent-text-input id="oidc-display-name" name="DisplayName" maxlength="100"
@@ -75,14 +80,20 @@
                         </div>
                     </div>
                     <partial name="_OidcLocalProof" model='@ValueTuple.Create("oidc-save", Model.RequireTotp)' />
-                    <div class="button-row">
-                        <fluent-button type="submit" appearance="primary">@(provider?.AccountLabel is null ? "Save and continue" : "Save changes")</fluent-button>
-                        @if (provider is not null)
-                        {
-                            <a asp-page="/AccountOidc">@(provider.AccountLabel is null ? "Continue with saved settings" : "Cancel editing")</a>
-                        }
-                    </div>
                 </form>
+                <div class="button-row">
+                    <fluent-button type="submit" form="oidc-save-provider" appearance="primary">@(provider?.AccountLabel is null ? "Save and continue" : "Save changes")</fluent-button>
+                    @if (provider?.AccountLabel is not null)
+                    {
+                        <form asp-page="/AccountOidc" method="get">
+                            <fluent-button type="submit" appearance="secondary">Cancel editing</fluent-button>
+                        </form>
+                    }
+                    else if (provider is not null)
+                    {
+                        <a asp-page="/AccountOidc">Continue with saved settings</a>
+                    }
+                </div>
             </section>
         }
         else if (step == OidcSettingsStep.Bind && provider is not null)
@@ -144,31 +155,30 @@
                     <div class="account-summary-row"><dt>Provider</dt><dd>@provider.DisplayName</dd></div>
                     <div class="account-summary-row"><dt>External account</dt><dd>@provider.AccountLabel</dd></div>
                 </dl>
-                <div class="button-row"><a asp-page="/AccountOidc" asp-route-editProvider="true">Edit provider</a></div>
-                <details class="oidc-disclosure" open="@(!ViewData.ModelState.IsValid && !Model.DeleteRequested)">
-                    <summary>Unbind account</summary>
-                    <form method="post" asp-page-handler="Unbind" class="account-form">
-                        <input type="hidden" name="Revision" value="@provider.Revision" />
-                        <partial name="_OidcLocalProof" model='@ValueTuple.Create("oidc-unbind", Model.RequireTotp)' />
-                        <div class="button-row"><fluent-button type="submit">Unbind account</fluent-button></div>
+                <div class="button-row">
+                    <form asp-page="/AccountOidc" method="get">
+                        <input type="hidden" name="editProvider" value="true" />
+                        <fluent-button type="submit" appearance="primary">Edit provider</fluent-button>
                     </form>
-                </details>
+                    <fluent-button type="button" appearance="secondary" aria-haspopup="dialog" data-oidc-dialog="oidc-unbind-dialog">Unbind account</fluent-button>
+                    <fluent-button type="button" appearance="secondary" aria-haspopup="dialog" data-oidc-dialog="oidc-delete-dialog">Delete provider</fluent-button>
+                </div>
             </section>
         }
 
-        @if (provider is not null && Model.AttemptId is null &&
-            step is OidcSettingsStep.Bind or OidcSettingsStep.Manage)
+        @if (canDelete && step == OidcSettingsStep.Bind)
         {
-            <details class="oidc-disclosure" open="@Model.DeleteRequested">
-                <summary>Delete provider</summary>
-                <form method="post" asp-page-handler="Delete" class="account-form">
-                    <p>This removes the saved provider settings and its binding.</p>
-                    <input type="hidden" name="Revision" value="@provider.Revision" />
-                    <partial name="_OidcLocalProof" model='@ValueTuple.Create("oidc-delete", Model.RequireTotp)' />
-                    <fluent-checkbox name="ConfirmDelete" value="true" required>Delete the provider and its binding</fluent-checkbox>
-                    <div class="button-row"><fluent-button type="submit" class="danger-action">Delete provider</fluent-button></div>
-                </form>
-            </details>
+            <div class="button-row"><fluent-button type="button" appearance="secondary" aria-haspopup="dialog" data-oidc-dialog="oidc-delete-dialog">Delete provider</fluent-button></div>
+        }
+
+        @if (canUnbind)
+        {
+            <partial name="_OidcProviderActionDialog" model='@ValueTuple.Create("Unbind", provider!.Revision, Model.RequireTotp, unbindError)' />
+        }
+
+        @if (canDelete)
+        {
+            <partial name="_OidcProviderActionDialog" model='@ValueTuple.Create("Delete", provider!.Revision, Model.RequireTotp, deleteError)' />
         }
     }
 </section>

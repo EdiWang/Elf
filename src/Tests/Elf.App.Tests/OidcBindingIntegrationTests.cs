@@ -84,6 +84,9 @@ public class OidcBindingIntegrationTests
         var bound = await client.GetStringAsync(Management, Ct);
         Assert.Contains("Bound account", bound);
         Assert.Contains("Edit provider", bound);
+        Assert.Contains("data-oidc-dialog=\"oidc-unbind-dialog\"", bound);
+        Assert.Contains("id=\"oidc-unbind-dialog\" type=\"modal\"", bound);
+        Assert.Contains("id=\"oidc-delete-dialog\" type=\"modal\"", bound);
         Assert.DoesNotContain("Setup progress", bound);
         Assert.DoesNotContain("handler=Save", bound);
         Assert.Equal(HttpStatusCode.Redirect,
@@ -98,11 +101,36 @@ public class OidcBindingIntegrationTests
         var unbound = await client.GetStringAsync(Management, Ct);
         var delete = fixture.ProofFields(unbound);
         var missingConfirmation = await PostAsync(client, "Delete", unbound, delete);
-        Assert.Contains("Confirm deletion", await missingConfirmation.Content.ReadAsStringAsync(Ct));
+        var deleteError = await missingConfirmation.Content.ReadAsStringAsync(Ct);
+        Assert.Contains("Confirm deletion", deleteError);
+        Assert.Contains("id=\"oidc-delete-dialog\" type=\"modal\" aria-label=\"Delete provider\" data-oidc-reopen=\"true\"", deleteError);
         Assert.NotNull(await fixture.ReadSettingsAsync());
         delete["ConfirmDelete"] = "true";
         Assert.Equal(HttpStatusCode.Redirect, (await PostAsync(client, "Delete", unbound, delete)).StatusCode);
         Assert.Null(await fixture.ReadSettingsAsync());
+    }
+
+    [Theory]
+    [InlineData("Unbind", "oidc-unbind-dialog", "Unbind account")]
+    [InlineData("Delete", "oidc-delete-dialog", "Delete provider")]
+    public async Task ProviderActions_InvalidLocalProofReopensTheRequestedDialog(string handler, string dialogId, string title)
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        using var client = fixture.CreateClient();
+        await fixture.ConfigureAsync();
+        await fixture.BindAsync();
+        var page = await client.GetStringAsync(Management, Ct);
+        var fields = fixture.ProofFields(page);
+        fields["CurrentPassword"] = "invalid-synthetic-password";
+        fields["ConfirmDelete"] = "true";
+
+        var response = await PostAsync(client, handler, page, fields);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var error = await response.Content.ReadAsStringAsync(Ct);
+        Assert.Contains($"id=\"{dialogId}\" type=\"modal\" aria-label=\"{title}\" data-oidc-reopen=\"true\"", error);
+        Assert.Contains("Verify your local password and applicable authenticator code.", error);
+        Assert.DoesNotContain(fields["CurrentPassword"], error);
+        Assert.NotNull((await fixture.ReadSettingsAsync())!.AccountLabel);
     }
 
     [Theory]

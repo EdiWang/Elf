@@ -1177,19 +1177,15 @@ main {
     font-weight: 600;
 }
 
-.oidc-step,
-.oidc-disclosure {
-    max-width: 812px;
-}
-
 .oidc-step {
+    max-width: 812px;
     display: grid;
     gap: 12px;
 }
 
 .oidc-step h2,
 .oidc-step p,
-.oidc-disclosure p {
+.oidc-dialog-intro {
     margin: 0;
 }
 
@@ -1217,8 +1213,10 @@ main {
     grid-template-columns: 105px minmax(0, 1fr);
 }
 
-.oidc-disclosure .account-form {
-    margin-top: 12px;
+.oidc-confirm-delete {
+    display: flex;
+    align-items: center;
+    gap: 8px;
 }
 
 .account-oidc .account-form {

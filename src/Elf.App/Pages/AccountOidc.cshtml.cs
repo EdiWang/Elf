@@ -49,7 +49,7 @@ public sealed class AccountOidcModel(
     public OidcBindingIdentity? PendingIdentity { get; private set; }
     public bool CanManage { get; private set; }
     public bool RequireTotp { get; private set; }
-    public bool DeleteRequested { get; private set; }
+    public string? RequestedAction { get; private set; }
     public OidcSettingsStep Step => PendingIdentity is not null ? OidcSettingsStep.Review
         : Settings is null || (_editProvider && AttemptId is null) ? OidcSettingsStep.Configure
         : Settings.AccountLabel is null ? OidcSettingsStep.Bind
@@ -111,14 +111,17 @@ public sealed class AccountOidcModel(
         return RedirectToPage();
     }
 
-    public Task<IActionResult> OnPostUnbindAsync() =>
-        Revision is { } revision
+    public Task<IActionResult> OnPostUnbindAsync()
+    {
+        RequestedAction = "Unbind";
+        return Revision is { } revision
             ? ChangeAsync(account => store.UnbindAsync(account.Id, revision, Ct))
             : ShowErrorAsync("Review the current settings and try again.");
+    }
 
     public Task<IActionResult> OnPostDeleteAsync()
     {
-        DeleteRequested = true;
+        RequestedAction = "Delete";
         return ConfirmDelete && Revision is { } revision
             ? ChangeAsync(account => store.DeleteAsync(account.Id, revision, Ct))
             : ShowErrorAsync("Confirm deletion before removing the provider.");
