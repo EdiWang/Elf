@@ -25,6 +25,7 @@ namespace Elf.App.Tests;
 public class OidcBindingIntegrationTests
 {
     private const string Management = "/admin/Account/Oidc";
+    private const string EditProvider = Management + "?editProvider=true";
     private const string SignIn = "/admin/auth/signin";
     private const string OidcChallenge = SignIn + "?handler=Oidc";
     private const string SignInFailure = SignIn + "?oidcFailed=True";
@@ -44,7 +45,17 @@ public class OidcBindingIntegrationTests
         var initial = await client.GetStringAsync(Management, Ct);
         Assert.Contains("https://elf.example/admin/signin-oidc", initial);
         Assert.Contains("Unconfigured", initial);
+        Assert.Contains("""aria-current="step">Configure provider""", initial);
+        Assert.DoesNotContain("handler=Bind", initial);
         Assert.Equal(HttpStatusCode.Redirect, (await fixture.SaveAsync(client, initial)).StatusCode);
+
+        var bind = await client.GetStringAsync(Management, Ct);
+        Assert.Contains("""aria-current="step">Bind account""", bind);
+        Assert.DoesNotContain("handler=Save", bind);
+        var edit = await client.GetStringAsync(EditProvider, Ct);
+        Assert.Contains("""aria-current="step">Configure provider""", edit);
+        Assert.Contains("Continue with saved settings", edit);
+        Assert.DoesNotContain(ClientSecret, edit);
 
         var (callbackUrl, revision) = await fixture.StartAsync(client);
         var callback = await client.GetAsync(callbackUrl, Ct);
@@ -56,6 +67,10 @@ public class OidcBindingIntegrationTests
 
         var review = await client.GetStringAsync(Management, Ct);
         Assert.Contains("Review external account", review);
+        Assert.Contains("""aria-current="step">Confirm account""", review);
+        Assert.DoesNotContain("handler=Save", review);
+        Assert.DoesNotContain("handler=Bind", review);
+        Assert.DoesNotContain("name=\"CurrentPassword\"", review);
         Assert.Contains("Synthetic identity", review);
         Assert.Contains("synthetic-identity", review);
         var confirm = new Dictionary<string, string>
@@ -67,8 +82,12 @@ public class OidcBindingIntegrationTests
         Assert.Equal("Synthetic identity", (await fixture.ReadSettingsAsync())!.AccountLabel);
 
         var bound = await client.GetStringAsync(Management, Ct);
+        Assert.Contains("Bound account", bound);
+        Assert.Contains("Edit provider", bound);
+        Assert.DoesNotContain("Setup progress", bound);
+        Assert.DoesNotContain("handler=Save", bound);
         Assert.Equal(HttpStatusCode.Redirect,
-            (await fixture.SaveAsync(client, bound, "replacement-secret")).StatusCode);
+            (await fixture.SaveAsync(client, await client.GetStringAsync(EditProvider, Ct), "replacement-secret")).StatusCode);
         Assert.Equal("Synthetic identity", (await fixture.ReadSettingsAsync())!.AccountLabel);
         var rotated = await client.GetStringAsync(Management, Ct);
         Assert.DoesNotContain("replacement-secret", rotated);
@@ -142,7 +161,7 @@ public class OidcBindingIntegrationTests
         }
         if (fault == "configuration")
         {
-            var inProgress = await other.GetStringAsync(Management, Ct);
+            var inProgress = await other.GetStringAsync(EditProvider, Ct);
             Assert.Equal(HttpStatusCode.Redirect, (await fixture.SaveAsync(other, inProgress, "rotated-secret")).StatusCode);
         }
         if (fault == "sign-out")
@@ -176,6 +195,51 @@ public class OidcBindingIntegrationTests
         var replay = await PostAsync(client, "Confirm", review, confirm);
         Assert.Contains("The binding request expired or changed.", await replay.Content.ReadAsStringAsync(Ct));
         Assert.Equal("Synthetic identity", (await fixture.ReadSettingsAsync())!.AccountLabel);
+    }
+
+    [Fact]
+    public async Task Wizard_CancelFromReviewReturnsToBindingAndDiscardsTheExternalIdentity()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        using var client = fixture.CreateClient();
+        await fixture.ConfigureAsync();
+        var (callback, revision) = await fixture.StartAsync(client);
+        Assert.Equal(HttpStatusCode.Redirect, (await client.GetAsync(callback, Ct)).StatusCode);
+        var review = await client.GetStringAsync(Management, Ct);
+        var confirmation = new Dictionary<string, string> { ["AttemptId"] = ReadValue(review, "AttemptId") };
+
+        var cancel = await PostAsync(client, "Cancel", review, confirmation);
+        Assert.Equal(Management, cancel.Headers.Location?.OriginalString);
+        var bind = await client.GetStringAsync(Management, Ct);
+        Assert.Contains("""aria-current="step">Bind account""", bind);
+        Assert.DoesNotContain("Synthetic identity", bind);
+        Assert.DoesNotContain("handler=Confirm", bind);
+
+        confirmation["Revision"] = revision;
+        var stale = await PostAsync(client, "Confirm", review, confirmation);
+        Assert.Contains("The binding request expired or changed.", await stale.Content.ReadAsStringAsync(Ct));
+        Assert.Null((await fixture.ReadSettingsAsync())!.AccountLabel);
+    }
+
+    [Theory]
+    [InlineData("CurrentPassword")]
+    [InlineData("AuthenticatorCode")]
+    public async Task Wizard_BindingProofFailureStaysOnTheBindingStep(string invalidField)
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        using var client = fixture.CreateClient();
+        await fixture.ConfigureAsync();
+        var bind = await client.GetStringAsync(Management, Ct);
+        var fields = fixture.ProofFields(bind);
+        fields[invalidField] = "invalid-synthetic-proof";
+
+        var response = await PostAsync(client, "Bind", bind, fields);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var error = await response.Content.ReadAsStringAsync(Ct);
+        Assert.Contains("""aria-current="step">Bind account""", error);
+        Assert.Contains("Verify your local password and applicable authenticator code.", error);
+        Assert.DoesNotContain(fields[invalidField], error);
+        Assert.DoesNotContain("handler=Confirm", error);
     }
 
     [Fact]
@@ -292,7 +356,7 @@ public class OidcBindingIntegrationTests
         Assert.Equal(HttpStatusCode.NoContent, (await external.SendAsync(update, Ct)).StatusCode);
         Assert.Equal("owner", await ReadUsernameAsync(external));
 
-        var settings = await local.GetStringAsync(Management, Ct);
+        var settings = await local.GetStringAsync(EditProvider, Ct);
         Assert.Equal(HttpStatusCode.Redirect, (await fixture.SaveAsync(local, settings, "rotated-secret")).StatusCode);
         Assert.Equal("owner", await ReadUsernameAsync(external));
 

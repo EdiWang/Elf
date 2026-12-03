@@ -1158,18 +1158,82 @@ main {
     margin: 0;
 }
 
-.oidc-provider-card {
+.account-oidc {
+    gap: 14px;
+}
+
+.oidc-progress {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 18px;
+    margin: 0;
     padding: 0;
+    list-style-position: inside;
+    color: var(--text-muted);
+}
+
+.oidc-progress [aria-current="step"] {
+    color: var(--accent);
+    font-weight: 600;
+}
+
+.oidc-step,
+.oidc-disclosure {
+    max-width: 812px;
+}
+
+.oidc-step {
+    display: grid;
+    gap: 12px;
+}
+
+.oidc-step h2,
+.oidc-step p,
+.oidc-disclosure p {
+    margin: 0;
+}
+
+.oidc-step h2 {
+    font-size: 18px;
+    justify-self: start;
+}
+
+.oidc-callback {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 8px;
+}
+
+.oidc-callback fluent-text-input {
+    width: min(100%, 400px);
+}
+
+.oidc-callback [role="status"] {
+    align-self: center;
+}
+
+.oidc-identity .account-summary-row {
+    grid-template-columns: 105px minmax(0, 1fr);
+}
+
+.oidc-disclosure .account-form {
+    margin-top: 12px;
+}
+
+.account-oidc .account-form {
+    gap: 12px;
 }
 
 .account-oidc .form-grid {
-    max-width: 812px;
     column-gap: 12px;
+    margin-bottom: 0;
 }
 
 .account-oidc .form-grid fluent-text-input {
     width: 100%;
     max-width: 100%;
+    align-self: start;
 }
 
 .account-form {

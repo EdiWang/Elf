@@ -1,4 +1,4 @@
-const focusTarget = document.querySelector('[data-oidc-errors]') ?? document.querySelector('[data-oidc-review]');
+const focusTarget = document.querySelector('[data-oidc-errors]') ?? document.querySelector('[data-oidc-step-heading]');
 focusTarget?.focus();
 
 const copyButton = document.getElementById('oidc-copy-callback');

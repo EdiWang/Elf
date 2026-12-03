@@ -3,6 +3,7 @@
 @{
     ViewData["Title"] = "Third-party sign-in";
     var provider = Model.Settings;
+    var step = Model.Step;
 }
 
 @section navbarBack {
@@ -21,6 +22,15 @@
         }
     </div>
 
+    @if (Model.CanManage && provider?.AccountLabel is null)
+    {
+        <ol class="oidc-progress" aria-label="Setup progress">
+            <li aria-current="@(step == OidcSettingsStep.Configure ? "step" : null)">Configure provider</li>
+            <li aria-current="@(step == OidcSettingsStep.Bind ? "step" : null)">Bind account</li>
+            <li aria-current="@(step == OidcSettingsStep.Review ? "step" : null)">Confirm account</li>
+        </ol>
+    }
+
     @if (!ViewData.ModelState.IsValid)
     {
         <div class="account-callout danger" asp-validation-summary="ModelOnly" role="alert" tabindex="-1" data-oidc-errors></div>
@@ -32,115 +42,133 @@
     }
     else
     {
-        @if (Model.AttemptId is { } attemptId)
+        @if (step == OidcSettingsStep.Configure)
         {
-            <fluent-card class="account-card">
-                <h2 tabindex="-1" data-oidc-review>@(Model.PendingIdentity is null ? "Binding in progress" : "Review external account")</h2>
-                @if (Model.PendingIdentity is { } pending)
-                {
-                    <p>Link <strong>@pending.Label</strong> to your Elf administrator account?</p>
-                    <dl class="account-summary-list oidc-identity">
-                        <div class="account-summary-row"><dt>Issuer</dt><dd>@pending.Issuer</dd></div>
-                        <div class="account-summary-row"><dt>Subject</dt><dd>@pending.Subject</dd></div>
-                    </dl>
-                }
-                <div class="button-row">
-                    @if (Model.PendingIdentity is not null)
-                    {
-                        <form method="post" asp-page-handler="Confirm">
-                            <input type="hidden" name="Revision" value="@provider?.Revision" />
-                            <input type="hidden" name="AttemptId" value="@attemptId" />
-                            <fluent-button type="submit" appearance="primary">Confirm binding</fluent-button>
-                        </form>
-                    }
-                    <form method="post" asp-page-handler="Cancel">
-                        <input type="hidden" name="AttemptId" value="@attemptId" />
-                        <fluent-button type="submit">Cancel binding</fluent-button>
-                    </form>
-                </div>
-            </fluent-card>
-        }
-
-        <fluent-card class="account-card oidc-provider-card">
-            @if (provider?.AccountLabel is { } accountLabel)
-            {
-                <dl class="account-summary-list oidc-identity">
-                    <div class="account-summary-row">
-                        <dt>Bound account</dt>
-                        <dd>@accountLabel</dd>
-                    </div>
-                </dl>
-            }
-
-            <div class="account-form">
-                <fluent-text-input id="oidc-callback" value="@Model.CallbackUrl" readonly>Callback URL</fluent-text-input>
-                <div class="button-row">
+            <section class="oidc-step" aria-labelledby="oidc-configure-title">
+                <h2 id="oidc-configure-title" class="@(provider?.AccountLabel is null ? "sr-only" : null)">
+                    @(provider?.AccountLabel is null ? "Configure provider" : "Edit provider")
+                </h2>
+                <div class="oidc-callback">
+                    <fluent-text-input id="oidc-callback" value="@Model.CallbackUrl" readonly>Callback URL</fluent-text-input>
                     <fluent-button id="oidc-copy-callback" type="button">
                         <i class="bi bi-copy" aria-hidden="true"></i> Copy callback URL
                     </fluent-button>
                     <span id="oidc-copy-status" class="muted-text" role="status"></span>
                 </div>
-            </div>
 
-            <form method="post" asp-page-handler="Save" class="account-form">
-                <input type="hidden" name="Revision" value="@provider?.Revision" />
-                <div class="form-grid two-even">
-                    <fluent-text-input id="oidc-display-name" name="DisplayName" maxlength="100"
-                                       value="@(provider?.DisplayName ?? Model.DisplayName)" required>Display name</fluent-text-input>
-                    <fluent-text-input id="oidc-authority" name="Authority" type="url" maxlength="500"
-                                       value="@(provider?.Authority ?? Model.Authority)" required>Authority</fluent-text-input>
-                    <fluent-text-input id="oidc-client-id" name="ClientId" maxlength="500"
-                                       value="@(provider?.ClientId ?? Model.ClientId)" required>Client ID</fluent-text-input>
-                    <div>
-                        <fluent-text-input id="oidc-client-secret" name="ClientSecret" type="password" maxlength="4000"
-                                           autocomplete="off" required="@(provider is null ? "required" : null)">Client secret</fluent-text-input>
+                <form method="post" asp-page-handler="Save" class="account-form">
+                    <input type="hidden" name="Revision" value="@provider?.Revision" />
+                    <div class="form-grid two-even">
+                        <fluent-text-input id="oidc-display-name" name="DisplayName" maxlength="100"
+                                           value="@(Model.DisplayName ?? provider?.DisplayName)" required>Display name</fluent-text-input>
+                        <fluent-text-input id="oidc-authority" name="Authority" type="url" maxlength="500"
+                                           value="@(Model.Authority ?? provider?.Authority)" required>Authority</fluent-text-input>
+                        <fluent-text-input id="oidc-client-id" name="ClientId" maxlength="500"
+                                           value="@(Model.ClientId ?? provider?.ClientId)" required>Client ID</fluent-text-input>
+                        <div>
+                            <fluent-text-input id="oidc-client-secret" name="ClientSecret" type="password" maxlength="4000"
+                                               autocomplete="off" required="@(provider is null ? "required" : null)">Client secret</fluent-text-input>
+                            @if (provider is not null)
+                            {
+                                <div class="form-help">Leave blank to keep the saved secret.</div>
+                            }
+                        </div>
+                    </div>
+                    <partial name="_OidcLocalProof" model='@ValueTuple.Create("oidc-save", Model.RequireTotp)' />
+                    <div class="button-row">
+                        <fluent-button type="submit" appearance="primary">@(provider?.AccountLabel is null ? "Save and continue" : "Save changes")</fluent-button>
                         @if (provider is not null)
                         {
-                            <div class="form-help">Leave blank to keep the saved secret.</div>
+                            <a asp-page="/AccountOidc">@(provider.AccountLabel is null ? "Continue with saved settings" : "Cancel editing")</a>
                         }
                     </div>
-                </div>
-                <partial name="_OidcLocalProof" model='@ValueTuple.Create("oidc-save", Model.RequireTotp)' />
-                <div class="button-row">
-                    <fluent-button type="submit" appearance="primary">Save provider</fluent-button>
-                </div>
-            </form>
-        </fluent-card>
-
-        @if (provider is not null)
+                </form>
+            </section>
+        }
+        else if (step == OidcSettingsStep.Bind && provider is not null)
         {
-            <fluent-card class="account-card">
-                <h2>External account</h2>
-                @if (provider.AccountLabel is null)
+            <section class="oidc-step" aria-labelledby="oidc-bind-title">
+                <h2 id="oidc-bind-title" tabindex="-1" data-oidc-step-heading>Bind external account</h2>
+                <p>@(Model.AttemptId is null
+                    ? $"Verify your local account to continue to {provider.DisplayName}."
+                    : $"Finish signing in with {provider.DisplayName}, or start again below.")</p>
+
+                <form method="post" asp-page-handler="Bind" class="account-form">
+                    <input type="hidden" name="Revision" value="@provider.Revision" />
+                    <partial name="_OidcLocalProof" model='@ValueTuple.Create("oidc-bind", Model.RequireTotp)' />
+                    <div class="button-row">
+                        <fluent-button type="submit" appearance="primary">@(Model.AttemptId is null ? "Start binding" : "Start again")</fluent-button>
+                        @if (Model.AttemptId is null)
+                        {
+                            <a asp-page="/AccountOidc" asp-route-editProvider="true">Back to provider settings</a>
+                        }
+                    </div>
+                </form>
+
+                @if (Model.AttemptId is { } attemptId)
                 {
-                    <form method="post" asp-page-handler="Bind" class="account-form">
-                        <input type="hidden" name="Revision" value="@provider.Revision" />
-                        <partial name="_OidcLocalProof" model='@ValueTuple.Create("oidc-bind", Model.RequireTotp)' />
-                        <div class="button-row"><fluent-button type="submit" appearance="primary">Start binding</fluent-button></div>
+                    <form method="post" asp-page-handler="Cancel">
+                        <input type="hidden" name="AttemptId" value="@attemptId" />
+                        <fluent-button type="submit">Cancel binding</fluent-button>
                     </form>
                 }
-                else
-                {
+            </section>
+        }
+        else if (Model.PendingIdentity is { } pending && Model.AttemptId is { } reviewAttemptId)
+        {
+            <section class="oidc-step" aria-labelledby="oidc-review-title">
+                <h2 id="oidc-review-title" tabindex="-1" data-oidc-step-heading>Review external account</h2>
+                <p>Link <strong>@pending.Label</strong> to your Elf administrator account?</p>
+                <dl class="account-summary-list oidc-identity">
+                    <div class="account-summary-row"><dt>Issuer</dt><dd>@pending.Issuer</dd></div>
+                    <div class="account-summary-row"><dt>Subject</dt><dd>@pending.Subject</dd></div>
+                </dl>
+                <div class="button-row">
+                    <form method="post" asp-page-handler="Confirm">
+                        <input type="hidden" name="Revision" value="@provider?.Revision" />
+                        <input type="hidden" name="AttemptId" value="@reviewAttemptId" />
+                        <fluent-button type="submit" appearance="primary">Confirm binding</fluent-button>
+                    </form>
+                    <form method="post" asp-page-handler="Cancel">
+                        <input type="hidden" name="AttemptId" value="@reviewAttemptId" />
+                        <fluent-button type="submit">Cancel binding</fluent-button>
+                    </form>
+                </div>
+            </section>
+        }
+        else if (provider is not null)
+        {
+            <section class="oidc-step" aria-labelledby="oidc-manage-title">
+                <h2 id="oidc-manage-title" tabindex="-1" data-oidc-step-heading>Bound account</h2>
+                <dl class="account-summary-list oidc-identity">
+                    <div class="account-summary-row"><dt>Provider</dt><dd>@provider.DisplayName</dd></div>
+                    <div class="account-summary-row"><dt>External account</dt><dd>@provider.AccountLabel</dd></div>
+                </dl>
+                <div class="button-row"><a asp-page="/AccountOidc" asp-route-editProvider="true">Edit provider</a></div>
+                <details class="oidc-disclosure" open="@(!ViewData.ModelState.IsValid && !Model.DeleteRequested)">
+                    <summary>Unbind account</summary>
                     <form method="post" asp-page-handler="Unbind" class="account-form">
                         <input type="hidden" name="Revision" value="@provider.Revision" />
                         <partial name="_OidcLocalProof" model='@ValueTuple.Create("oidc-unbind", Model.RequireTotp)' />
                         <div class="button-row"><fluent-button type="submit">Unbind account</fluent-button></div>
                     </form>
-                }
-            </fluent-card>
-
-            <fluent-card class="account-card">
-                <details>
-                    <summary>Delete provider</summary>
-                    <form method="post" asp-page-handler="Delete" class="account-form">
-                        <p>This removes the saved provider settings and its binding.</p>
-                        <input type="hidden" name="Revision" value="@provider.Revision" />
-                        <partial name="_OidcLocalProof" model='@ValueTuple.Create("oidc-delete", Model.RequireTotp)' />
-                        <fluent-checkbox name="ConfirmDelete" value="true" required>Delete the provider and its binding</fluent-checkbox>
-                        <div class="button-row"><fluent-button type="submit" class="danger-action">Delete provider</fluent-button></div>
-                    </form>
                 </details>
-            </fluent-card>
+            </section>
+        }
+
+        @if (provider is not null && Model.AttemptId is null &&
+            step is OidcSettingsStep.Bind or OidcSettingsStep.Manage)
+        {
+            <details class="oidc-disclosure" open="@Model.DeleteRequested">
+                <summary>Delete provider</summary>
+                <form method="post" asp-page-handler="Delete" class="account-form">
+                    <p>This removes the saved provider settings and its binding.</p>
+                    <input type="hidden" name="Revision" value="@provider.Revision" />
+                    <partial name="_OidcLocalProof" model='@ValueTuple.Create("oidc-delete", Model.RequireTotp)' />
+                    <fluent-checkbox name="ConfirmDelete" value="true" required>Delete the provider and its binding</fluent-checkbox>
+                    <div class="button-row"><fluent-button type="submit" class="danger-action">Delete provider</fluent-button></div>
+                </form>
+            </details>
         }
     }
 </section>

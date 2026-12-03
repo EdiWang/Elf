@@ -12,6 +12,14 @@ using System.Security.Cryptography;
 
 namespace Elf.App.Pages;
 
+public enum OidcSettingsStep
+{
+    Configure,
+    Bind,
+    Review,
+    Manage
+}
+
 [Authorize(Policy = ElfAuthorizationPolicies.Admin)]
 [EnableRateLimiting(ElfRateLimitPolicies.Auth)]
 [ResponseCache(Location = ResponseCacheLocation.None, NoStore = true)]
@@ -25,6 +33,8 @@ public sealed class AccountOidcModel(
     OidcProtocol protocol,
     ILogger<AccountOidcModel> logger) : PageModel
 {
+    private bool _editProvider;
+
     [BindProperty] public Guid? Revision { get; set; }
     [BindProperty] public Guid? AttemptId { get; set; }
     [BindProperty] public string? DisplayName { get; set; }
@@ -39,19 +49,28 @@ public sealed class AccountOidcModel(
     public OidcBindingIdentity? PendingIdentity { get; private set; }
     public bool CanManage { get; private set; }
     public bool RequireTotp { get; private set; }
+    public bool DeleteRequested { get; private set; }
+    public OidcSettingsStep Step => PendingIdentity is not null ? OidcSettingsStep.Review
+        : Settings is null || (_editProvider && AttemptId is null) ? OidcSettingsStep.Configure
+        : Settings.AccountLabel is null ? OidcSettingsStep.Bind
+        : OidcSettingsStep.Manage;
     public string CallbackUrl => UriHelper.BuildAbsolute("https", Request.Host, Request.PathBase, OidcBindingFlow.CallbackPath);
     private CancellationToken Ct => HttpContext.RequestAborted;
 
-    public async Task OnGetAsync(bool bindingFailed = false)
+    public async Task OnGetAsync(bool bindingFailed = false, bool editProvider = false)
     {
+        _editProvider = editProvider;
         if (bindingFailed)
             ModelState.AddModelError(string.Empty, "The binding could not be completed. Check the provider settings and try again.");
 
         await LoadAsync();
     }
 
-    public Task<IActionResult> OnPostSaveAsync() =>
-        ChangeAsync(account => store.SaveAsync(account.Id, Revision, DisplayName, Authority, ClientId, ClientSecret, Ct));
+    public Task<IActionResult> OnPostSaveAsync()
+    {
+        _editProvider = true;
+        return ChangeAsync(account => store.SaveAsync(account.Id, Revision, DisplayName, Authority, ClientId, ClientSecret, Ct));
+    }
 
     public async Task<IActionResult> OnPostBindAsync()
     {
@@ -97,10 +116,13 @@ public sealed class AccountOidcModel(
             ? ChangeAsync(account => store.UnbindAsync(account.Id, revision, Ct))
             : ShowErrorAsync("Review the current settings and try again.");
 
-    public Task<IActionResult> OnPostDeleteAsync() =>
-        ConfirmDelete && Revision is { } revision
+    public Task<IActionResult> OnPostDeleteAsync()
+    {
+        DeleteRequested = true;
+        return ConfirmDelete && Revision is { } revision
             ? ChangeAsync(account => store.DeleteAsync(account.Id, revision, Ct))
             : ShowErrorAsync("Confirm deletion before removing the provider.");
+    }
 
     private async Task<IActionResult> ChangeAsync(Func<LocalAccountSettings, Task> change)
     {
