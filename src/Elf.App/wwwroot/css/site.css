@@ -10,6 +10,7 @@
     --accent: #0f6cbd;
     --accent-hover: #115ea3;
     --navbar-bg: #0f6cbd;
+    --admin-sidebar-width: 240px;
     --danger: #c50f1f;
     --danger-bg: #fdf3f4;
     --warning-bg: #fff8e6;
@@ -150,7 +151,6 @@ fluent-button.button-icon-only .bi,
 }
 
 .navbar-back {
-    margin-left: 8px;
     white-space: nowrap;
 }
 
@@ -186,7 +186,7 @@ fluent-button.button-icon-only .bi,
 }
 
 .aside-container {
-    flex: 0 0 240px;
+    flex: 0 0 var(--admin-sidebar-width);
     display: flex;
     flex-direction: column;
     min-width: 0;
@@ -1146,6 +1146,22 @@ main {
     overflow-wrap: anywhere;
 }
 
+.oidc-page-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.oidc-page-header h1 {
+    margin: 0;
+}
+
+.oidc-provider-card {
+    padding: 0;
+}
+
 .account-oidc .form-grid {
     max-width: 812px;
     column-gap: 12px;
@@ -1375,6 +1391,19 @@ main {
     .account-card-header {
         align-items: flex-start;
         flex-direction: column;
+    }
+}
+
+@media (min-width: 761px) {
+    .navbar-back {
+        position: absolute;
+        left: var(--admin-sidebar-width);
+    }
+}
+
+@media (max-width: 900px) {
+    .navbar:has(.navbar-back) .navbar-time {
+        display: none;
     }
 }
 

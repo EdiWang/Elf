@@ -13,8 +13,12 @@
 }
 
 <section class="account-sections account-oidc" aria-labelledby="oidc-title">
-    <div class="account-header">
+    <div class="account-header oidc-page-header">
         <h1 id="oidc-title">Third-party sign-in</h1>
+        @if (Model.CanManage)
+        {
+            <fluent-badge appearance="accent">@(provider is null ? "Unconfigured" : provider.AccountLabel is null ? "Unbound" : "Bound")</fluent-badge>
+        }
     </div>
 
     @if (!ViewData.ModelState.IsValid)
@@ -57,11 +61,7 @@
             </fluent-card>
         }
 
-        <fluent-card class="account-card">
-            <div class="account-card-header">
-                <h2>OpenID Connect provider</h2>
-                <fluent-badge appearance="accent">@(provider is null ? "Unconfigured" : provider.AccountLabel is null ? "Unbound" : "Bound")</fluent-badge>
-            </div>
+        <fluent-card class="account-card oidc-provider-card">
             @if (provider?.AccountLabel is { } accountLabel)
             {
                 <dl class="account-summary-list oidc-identity">
