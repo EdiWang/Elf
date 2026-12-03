@@ -1,6 +1,6 @@
 # Elf Local Account and OIDC Sign-In Redesign
 
-B0–B4 have been accepted. B5 is awaiting acceptance. Last updated December 3, 2026 (Asia/Taipei).
+B0–B5 have been accepted. Last updated December 3, 2026 (Asia/Taipei).
 
 ## Confirmed requirements
 
@@ -45,7 +45,7 @@ B0–B4 have been accepted. B5 is awaiting acceptance. Last updated December 3, 
 | B2 Provider settings and key persistence | Accepted | 223 passed, 0 failed, 0 skipped. SQL Server and PostgreSQL passed fresh installs, repeated upgrades, native backup restores, and key loss recovery. | `c514d06b` | Accepted on December 2, 2026 |
 | B3 Settings and binding | Accepted | 250 passed, 0 failed, 0 skipped. HTTPS browser binding lifecycle and synthetic-provider integration passed. | `612e72a8` | Accepted |
 | B4 Third-party sign-in and session revocation | Accepted | 281 passed, 0 failed, 0 skipped. Synthetic-provider integration, the proxied HTTPS browser flow, the setup wizard, and management verification passed. The user confirmed the flow with a live OIDC provider. | `9a05ffc6`, `d261f38d`, `1bdaa1d2`, `8489e246`, `fb0dc9a3`, `e9c3e995`, `16e8ae27`, `37e4afe9`, `8985db3b` | Accepted on December 3, 2026 |
-| B5 Upgrade and release rehearsal | Awaiting acceptance | 281 passed, 0 failed, 0 skipped. Both databases passed fresh install, upgrade, and native-backup rollback. The candidate passed Compose startup and proxied OIDC sign-in. The user confirmed live-provider reauthentication. | `docs: document OIDC upgrade and rollback rehearsal` | Wait for B5 acceptance |
+| B5 Upgrade and release rehearsal | Accepted December 3, 2026 | 281 passed, 0 failed, 0 skipped. Both databases passed fresh install, upgrade, and native-backup rollback. The candidate passed Compose startup and proxied OIDC sign-in. The user confirmed live-provider reauthentication. | `19496034` | Separate authorization for production release |
 
 ## B0 Establish the test and upgrade baseline
 
