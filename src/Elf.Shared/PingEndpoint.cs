@@ -35,7 +35,6 @@ public class PingEndpoint
             Duration = result.TotalDuration.TotalMilliseconds,
             Timestamp = DateTimeOffset.UtcNow,
             Version = VersionHelper.AppVersion,
-            GeoMatch = context.Request.Headers["x-geo-match"].ToString(),
             Checks = result.Entries.ToDictionary(
                 entry => entry.Key,
                 entry => new
