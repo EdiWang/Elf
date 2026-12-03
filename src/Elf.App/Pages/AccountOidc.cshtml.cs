@@ -53,7 +53,7 @@ public sealed class AccountOidcModel(
     public string? RequestedAction { get; private set; }
     public OidcSettingsStep Step => PendingIdentity is not null ? OidcSettingsStep.Review
         : Settings is null || (_editProvider && AttemptId is null) ? OidcSettingsStep.Configure
-        : Settings.AccountLabel is null ? OidcSettingsStep.Bind
+        : !Settings.IsBound ? OidcSettingsStep.Bind
         : OidcSettingsStep.Manage;
     public string CallbackUrl => UriHelper.BuildAbsolute("https", Request.Host, Request.PathBase, OidcBindingFlow.CallbackPath);
     private CancellationToken Ct => HttpContext.RequestAborted;
@@ -67,10 +67,19 @@ public sealed class AccountOidcModel(
         await LoadAsync();
     }
 
-    public Task<IActionResult> OnPostSaveAsync()
+    public async Task<IActionResult> OnPostSaveAsync()
     {
         _editProvider = true;
-        return ChangeAsync(account => store.SaveAsync(account.Id, Revision, DisplayName, Authority, ClientId, ClientSecret, Ct));
+        var account = await GetManagedAccountAsync();
+        if (account is null) return await ShowErrorAsync();
+
+        var settings = await store.ReadAsync(account.Id, Ct);
+        if (!ModelState.IsValid || settings?.Revision != Revision)
+            return await ShowErrorAsync("The provider settings changed. Review the current settings and try again.");
+
+        if (settings is { IsBound: true } && !VerifyProof(account)) return await ShowErrorAsync();
+
+        return await ApplyChangeAsync(() => store.SaveAsync(account.Id, Revision, DisplayName, Authority, ClientId, ClientSecret, Ct));
     }
 
     public async Task<IActionResult> OnPostBindAsync()
@@ -79,7 +88,7 @@ public sealed class AccountOidcModel(
         if (account is null) return await ShowErrorAsync();
 
         var settings = await store.ReadAsync(account.Id, Ct);
-        if (settings is not { AccountLabel: null } || settings.Revision != Revision)
+        if (settings is not { IsBound: false } || settings.Revision != Revision)
             return await ShowErrorAsync("The provider settings changed. Review the current settings and try again.");
 
         if (!Request.IsHttps)
@@ -133,11 +142,7 @@ public sealed class AccountOidcModel(
         var account = await VerifyAsync(allowAuthenticatorOnly);
         if (account is null) return await ShowErrorAsync();
 
-        return await ApplyChangeAsync(async () =>
-        {
-            await change(account);
-            flow.Cancel(User);
-        });
+        return await ApplyChangeAsync(() => change(account));
     }
 
     private async Task<IActionResult> ApplyChangeAsync(Func<Task> change)
@@ -145,6 +150,7 @@ public sealed class AccountOidcModel(
         try
         {
             await change();
+            flow.Cancel(User);
             return RedirectToPage();
         }
         catch (ValidationException exception)
@@ -158,29 +164,37 @@ public sealed class AccountOidcModel(
         }
     }
 
-    private async Task<LocalAccountSettings?> VerifyAsync(bool allowAuthenticatorOnly = false)
+    private async Task<LocalAccountSettings?> GetManagedAccountAsync()
     {
         var account = await accounts.GetAsync(Ct);
-        if (account is null || !OidcBindingFlow.HasSession(User, account))
-        {
-            ModelState.AddModelError(string.Empty, "Sign in again to manage your provider.");
-            return null;
-        }
+        if (account is not null && OidcBindingFlow.HasSession(User, account)) return account;
 
+        ModelState.AddModelError(string.Empty, "Sign in again to manage your provider.");
+        return null;
+    }
+
+    private async Task<LocalAccountSettings?> VerifyAsync(bool allowAuthenticatorOnly = false)
+    {
+        var account = await GetManagedAccountAsync();
+        return account is not null && VerifyProof(account, allowAuthenticatorOnly) ? account : null;
+    }
+
+    private bool VerifyProof(LocalAccountSettings account, bool allowAuthenticatorOnly = false)
+    {
         var requirePassword = !allowAuthenticatorOnly || !account.IsTotpConfigured;
         var requireAuthenticator = allowAuthenticatorOnly ? account.IsTotpConfigured : NeedsTotp(account);
         var verified = ModelState.IsValid &&
             (!requirePassword || CurrentPassword is { Length: >= 8 and <= 128 } && passwords.VerifyPassword(account, CurrentPassword)) &&
             (!requireAuthenticator || account.IsTotpConfigured && AuthenticatorCode is { Length: <= 16 } &&
                 totp.VerifyCode(account.TotpSecret, AuthenticatorCode));
-        if (verified) return account;
+        if (verified) return true;
 
         ModelState.Clear();
         var message = !allowAuthenticatorOnly
             ? "Verify your local password and applicable authenticator code."
             : requirePassword ? "Enter your current local password." : "Enter a valid authenticator code.";
         ModelState.AddModelError(string.Empty, message);
-        return null;
+        return false;
     }
 
     private async Task<IActionResult> ShowErrorAsync(string? message = null)
@@ -206,7 +220,7 @@ public sealed class AccountOidcModel(
         IsTotpConfigured = account!.IsTotpConfigured;
         Settings = await store.ReadAsync(account!.Id, Ct);
         var attempt = flow.Read(User, account);
-        if (Settings is { AccountLabel: null } && attempt is not null && Settings.Revision == attempt.ProviderRevision)
+        if (Settings is { IsBound: false } && attempt is not null && Settings.Revision == attempt.ProviderRevision)
         {
             AttemptId = attempt.Id;
             PendingIdentity = attempt.Identity;

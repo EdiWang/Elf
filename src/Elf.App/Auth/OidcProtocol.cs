@@ -86,7 +86,7 @@ public sealed class OidcProtocol(
             var currentAccount = await accounts.GetAsync(ct);
             var settings = await store.ReadAsync(attempt.AccountId, ct);
             return currentAccount is not null && flow.Read(context.User, currentAccount) == attempt &&
-                settings is { AccountLabel: null } && settings.Revision == attempt.ProviderRevision &&
+                settings is { IsBound: false } && settings.Revision == attempt.ProviderRevision &&
                 flow.StageIdentity(attempt, identity);
         }
         catch (Exception exception) when (IsProtocolFailure(exception, ct))

@@ -8,7 +8,7 @@ using System.Security.Cryptography;
 namespace Elf.App.Auth;
 
 public sealed record OidcProviderSettings(
-    Guid Revision, string DisplayName, string Authority, string ClientId, string? AccountLabel);
+    Guid Revision, string DisplayName, string Authority, string ClientId, bool IsBound, string? AccountLabel);
 
 internal sealed record OidcSignInBinding(
     Guid AccountId, Guid ProviderRevision, Guid SessionRevision, string DisplayName, string Issuer, string Subject);
@@ -28,7 +28,7 @@ public sealed class OidcProviderStore(ElfDbContext dbContext, IDataProtectionPro
         dbContext.OidcProvider.AsNoTracking()
             .Where(row => row.LocalAccountId == accountId)
             .Select(row => new OidcProviderSettings(
-                row.Revision, row.DisplayName, row.Authority, row.ClientId, row.AccountLabel))
+                row.Revision, row.DisplayName, row.Authority, row.ClientId, row.SessionRevision.HasValue, row.AccountLabel))
             .SingleOrDefaultAsync(ct);
 
     internal Task<OidcSignInBinding?> ReadSignInBindingAsync(CancellationToken ct) =>

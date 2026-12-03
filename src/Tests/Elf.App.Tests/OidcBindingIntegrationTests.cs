@@ -47,15 +47,21 @@ public class OidcBindingIntegrationTests
         Assert.Contains("Unconfigured", initial);
         Assert.Contains("""aria-current="step">Configure provider""", initial);
         Assert.DoesNotContain("handler=Bind", initial);
+        Assert.DoesNotContain("name=\"CurrentPassword\"", initial);
+        Assert.DoesNotContain("name=\"AuthenticatorCode\"", initial);
         Assert.Equal(HttpStatusCode.Redirect, (await fixture.SaveAsync(client, initial)).StatusCode);
 
         var bind = await client.GetStringAsync(Management, Ct);
         Assert.Contains("""aria-current="step">Bind account""", bind);
         Assert.DoesNotContain("handler=Save", bind);
+        Assert.Contains("id=\"oidc-bind-password\"", bind);
+        Assert.Contains("id=\"oidc-bind-code\"", bind);
         var edit = await client.GetStringAsync(EditProvider, Ct);
         Assert.Contains("""aria-current="step">Configure provider""", edit);
         Assert.Contains("Continue with saved settings", edit);
         Assert.DoesNotContain(ClientSecret, edit);
+        Assert.DoesNotContain("name=\"CurrentPassword\"", edit);
+        Assert.DoesNotContain("name=\"AuthenticatorCode\"", edit);
 
         var (callbackUrl, revision) = await fixture.StartAsync(client);
         var callback = await client.GetAsync(callbackUrl, Ct);
@@ -91,8 +97,11 @@ public class OidcBindingIntegrationTests
         Assert.DoesNotContain("name=\"CurrentPassword\"", bound);
         Assert.DoesNotContain("Setup progress", bound);
         Assert.DoesNotContain("handler=Save", bound);
+        var boundEdit = await client.GetStringAsync(EditProvider, Ct);
+        Assert.Contains("id=\"oidc-save-password\"", boundEdit);
+        Assert.Contains("id=\"oidc-save-code\"", boundEdit);
         Assert.Equal(HttpStatusCode.Redirect,
-            (await fixture.SaveAsync(client, await client.GetStringAsync(EditProvider, Ct), "replacement-secret")).StatusCode);
+            (await fixture.SaveAsync(client, boundEdit, "replacement-secret", includeProof: true)).StatusCode);
         Assert.Equal("Synthetic identity", (await fixture.ReadSettingsAsync())!.AccountLabel);
         var rotated = await client.GetStringAsync(Management, Ct);
         Assert.DoesNotContain("replacement-secret", rotated);
@@ -177,13 +186,18 @@ public class OidcBindingIntegrationTests
     [Theory]
     [InlineData("password")]
     [InlineData("totp")]
+    [InlineData("missing")]
     [InlineData("antiforgery")]
-    public async Task Save_RequiresCurrentProofAndAntiforgery(string invalidField)
+    public async Task BoundProviderSave_RequiresCurrentProofAndAntiforgery(string invalidField)
     {
         await using var fixture = await Fixture.CreateAsync();
         using var client = fixture.CreateClient();
-        var page = await client.GetStringAsync(Management, Ct);
-        var fields = fixture.ProviderFields(page);
+        await fixture.ConfigureAsync();
+        await fixture.BindAsync();
+        var original = await fixture.ReadSettingsAsync();
+        var page = await client.GetStringAsync(EditProvider, Ct);
+        var fields = fixture.ProviderFields(page, includeProof: invalidField != "missing");
+        fields["DisplayName"] = "Changed provider";
         if (invalidField == "password") fields["CurrentPassword"] = "wrong-synthetic-password";
         if (invalidField == "totp") fields["AuthenticatorCode"] = "invalid";
 
@@ -199,7 +213,30 @@ public class OidcBindingIntegrationTests
             Assert.DoesNotContain(ClientSecret, error);
             Assert.DoesNotContain(Password, error);
         }
+        Assert.Equal(original, await fixture.ReadSettingsAsync());
+    }
+
+    [Fact]
+    public async Task WizardSave_RequiresAntiforgeryAndRejectsAnEditAfterBindingChangesTheRevision()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        using var client = fixture.CreateClient();
+        var initial = await client.GetStringAsync(Management, Ct);
+        var forged = await PostAsync(client, "Save", initial, fixture.ProviderFields(initial), includeToken: false);
+        Assert.Equal(HttpStatusCode.BadRequest, forged.StatusCode);
         Assert.Null(await fixture.ReadSettingsAsync());
+
+        Assert.Equal(HttpStatusCode.Redirect, (await fixture.SaveAsync(client, initial)).StatusCode);
+        var edit = await client.GetStringAsync(EditProvider, Ct);
+        var fields = fixture.ProviderFields(edit);
+        fields["DisplayName"] = "Stale provider";
+        await fixture.BindAsync();
+        var bound = await fixture.ReadSettingsAsync();
+
+        var stale = await PostAsync(client, "Save", edit, fields);
+        Assert.Equal(HttpStatusCode.OK, stale.StatusCode);
+        Assert.Contains("The provider settings changed.", await stale.Content.ReadAsStringAsync(Ct));
+        Assert.Equal(bound, await fixture.ReadSettingsAsync());
     }
 
     [Theory]
@@ -426,7 +463,7 @@ public class OidcBindingIntegrationTests
         Assert.Equal("owner", await ReadUsernameAsync(external));
 
         var settings = await local.GetStringAsync(EditProvider, Ct);
-        Assert.Equal(HttpStatusCode.Redirect, (await fixture.SaveAsync(local, settings, "rotated-secret")).StatusCode);
+        Assert.Equal(HttpStatusCode.Redirect, (await fixture.SaveAsync(local, settings, "rotated-secret", includeProof: true)).StatusCode);
         Assert.Equal("owner", await ReadUsernameAsync(external));
 
         settings = await local.GetStringAsync(Management, Ct);
@@ -599,9 +636,9 @@ public class OidcBindingIntegrationTests
             return fields;
         }
 
-        public Dictionary<string, string> ProviderFields(string page, string? secret = null)
+        public Dictionary<string, string> ProviderFields(string page, string? secret = null, bool includeProof = false)
         {
-            var fields = ProofFields(page);
+            Dictionary<string, string> fields = includeProof ? ProofFields(page) : new() { ["Revision"] = ReadValue(page, "Revision") };
             fields["DisplayName"] = "Test provider";
             fields["Authority"] = Authority;
             fields["ClientId"] = ClientId;
@@ -609,8 +646,8 @@ public class OidcBindingIntegrationTests
             return fields;
         }
 
-        public Task<HttpResponseMessage> SaveAsync(HttpClient client, string page, string? secret = null) =>
-            PostAsync(client, "Save", page, ProviderFields(page, secret));
+        public Task<HttpResponseMessage> SaveAsync(HttpClient client, string page, string? secret = null, bool includeProof = false) =>
+            PostAsync(client, "Save", page, ProviderFields(page, secret, includeProof));
 
         public async Task ConfigureAsync()
         {

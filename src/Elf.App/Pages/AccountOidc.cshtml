@@ -3,6 +3,7 @@
 @{
     ViewData["Title"] = "Third-party sign-in";
     var provider = Model.Settings;
+    var isBound = provider?.IsBound == true;
     var step = Model.Step;
     var canUnbind = Model.CanManage && provider is not null && step == OidcSettingsStep.Manage;
     var canDelete = Model.CanManage && provider is not null && Model.AttemptId is null &&
@@ -25,11 +26,11 @@
         <h1 id="oidc-title">Third-party sign-in</h1>
         @if (Model.CanManage)
         {
-            <fluent-badge appearance="accent">@(provider is null ? "Unconfigured" : provider.AccountLabel is null ? "Unbound" : "Bound")</fluent-badge>
+            <fluent-badge appearance="accent">@(provider is null ? "Unconfigured" : isBound ? "Bound" : "Unbound")</fluent-badge>
         }
     </div>
 
-    @if (Model.CanManage && provider?.AccountLabel is null)
+    @if (Model.CanManage && !isBound)
     {
         <ol class="oidc-progress" aria-label="Setup progress">
             <li aria-current="@(step == OidcSettingsStep.Configure ? "step" : null)">Configure provider</li>
@@ -54,8 +55,8 @@
         @if (step == OidcSettingsStep.Configure)
         {
             <section class="oidc-step" aria-labelledby="oidc-configure-title">
-                <h2 id="oidc-configure-title" class="@(provider?.AccountLabel is null ? "sr-only" : null)">
-                    @(provider?.AccountLabel is null ? "Configure provider" : "Edit provider")
+                <h2 id="oidc-configure-title" class="@(isBound ? null : "sr-only")">
+                    @(isBound ? "Edit provider" : "Configure provider")
                 </h2>
                 <div class="oidc-callback">
                     <fluent-text-input id="oidc-callback" value="@Model.CallbackUrl" readonly>Callback URL</fluent-text-input>
@@ -83,14 +84,17 @@
                             }
                         </div>
                     </div>
-                    <partial name="_OidcLocalProof" model='@ValueTuple.Create("oidc-save", Model.RequireTotp, true)' />
+                    @if (isBound)
+                    {
+                        <partial name="_OidcLocalProof" model='@ValueTuple.Create("oidc-save", Model.RequireTotp, true)' />
+                    }
                 </form>
                 <div class="button-row">
-                    <fluent-button type="submit" form="oidc-save-provider" appearance="primary">@(provider?.AccountLabel is null ? "Save and continue" : "Save changes")</fluent-button>
+                    <fluent-button type="submit" form="oidc-save-provider" appearance="primary">@(isBound ? "Save changes" : "Save and continue")</fluent-button>
                     @if (provider is not null)
                     {
                         <form asp-page="/AccountOidc" method="get">
-                            <fluent-button type="submit" appearance="secondary">@(provider.AccountLabel is null ? "Continue with saved settings" : "Cancel editing")</fluent-button>
+                            <fluent-button type="submit" appearance="secondary">@(isBound ? "Cancel editing" : "Continue with saved settings")</fluent-button>
                         </form>
                     }
                 </div>
