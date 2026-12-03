@@ -1,4 +1,4 @@
-name: Elf Single Image (Docker)
+name: Elf Docker Image
 
 on:
   push:
