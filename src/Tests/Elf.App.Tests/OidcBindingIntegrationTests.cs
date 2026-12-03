@@ -87,6 +87,8 @@ public class OidcBindingIntegrationTests
         Assert.Contains("data-oidc-dialog=\"oidc-unbind-dialog\"", bound);
         Assert.Contains("id=\"oidc-unbind-dialog\" type=\"modal\"", bound);
         Assert.Contains("id=\"oidc-delete-dialog\" type=\"modal\"", bound);
+        Assert.Contains("name=\"AuthenticatorCode\"", bound);
+        Assert.DoesNotContain("name=\"CurrentPassword\"", bound);
         Assert.DoesNotContain("Setup progress", bound);
         Assert.DoesNotContain("handler=Save", bound);
         Assert.Equal(HttpStatusCode.Redirect,
@@ -95,11 +97,12 @@ public class OidcBindingIntegrationTests
         var rotated = await client.GetStringAsync(Management, Ct);
         Assert.DoesNotContain("replacement-secret", rotated);
         Assert.DoesNotContain(ClientSecret, rotated);
-        Assert.Equal(HttpStatusCode.Redirect, (await PostAsync(client, "Unbind", rotated, fixture.ProofFields(rotated))).StatusCode);
+        Assert.Equal(HttpStatusCode.Redirect,
+            (await PostAsync(client, "Unbind", rotated, fixture.AuthenticatorFields(rotated))).StatusCode);
         Assert.Null((await fixture.ReadSettingsAsync())!.AccountLabel);
 
         var unbound = await client.GetStringAsync(Management, Ct);
-        var delete = fixture.ProofFields(unbound);
+        var delete = fixture.AuthenticatorFields(unbound);
         var missingConfirmation = await PostAsync(client, "Delete", unbound, delete);
         var deleteError = await missingConfirmation.Content.ReadAsStringAsync(Ct);
         Assert.Contains("Confirm deletion", deleteError);
@@ -111,9 +114,12 @@ public class OidcBindingIntegrationTests
     }
 
     [Theory]
-    [InlineData("Unbind", "oidc-unbind-dialog", "Unbind account")]
-    [InlineData("Delete", "oidc-delete-dialog", "Delete provider")]
-    public async Task ProviderActions_InvalidLocalProofReopensTheRequestedDialog(string handler, string dialogId, string title)
+    [InlineData("Unbind", "oidc-unbind-dialog", "Unbind account", false)]
+    [InlineData("Unbind", "oidc-unbind-dialog", "Unbind account", true)]
+    [InlineData("Delete", "oidc-delete-dialog", "Delete provider", false)]
+    [InlineData("Delete", "oidc-delete-dialog", "Delete provider", true)]
+    public async Task ProviderActions_InvalidOrMissingTotpReopensTheRequestedDialog(
+        string handler, string dialogId, string title, bool missingCode)
     {
         await using var fixture = await Fixture.CreateAsync();
         using var client = fixture.CreateClient();
@@ -121,16 +127,51 @@ public class OidcBindingIntegrationTests
         await fixture.BindAsync();
         var page = await client.GetStringAsync(Management, Ct);
         var fields = fixture.ProofFields(page);
-        fields["CurrentPassword"] = "invalid-synthetic-password";
         fields["ConfirmDelete"] = "true";
+        const string invalidCode = "invalid-code";
+        if (missingCode)
+            fields.Remove("AuthenticatorCode");
+        else
+            fields["AuthenticatorCode"] = invalidCode;
 
         var response = await PostAsync(client, handler, page, fields);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var error = await response.Content.ReadAsStringAsync(Ct);
         Assert.Contains($"id=\"{dialogId}\" type=\"modal\" aria-label=\"{title}\" data-oidc-reopen=\"true\"", error);
-        Assert.Contains("Verify your local password and applicable authenticator code.", error);
-        Assert.DoesNotContain(fields["CurrentPassword"], error);
+        Assert.Contains("Enter a valid authenticator code.", error);
+        Assert.DoesNotContain(invalidCode, error);
         Assert.NotNull((await fixture.ReadSettingsAsync())!.AccountLabel);
+    }
+
+    [Theory]
+    [InlineData("Unbind")]
+    [InlineData("Delete")]
+    public async Task ProviderActions_UseTheLocalPasswordWhenTotpIsNotConfigured(string handler)
+    {
+        await using var fixture = await Fixture.CreateAsync(totpConfigured: false);
+        using var client = fixture.CreateClient();
+        await fixture.ConfigureAsync();
+        await fixture.BindAsync();
+        var page = await client.GetStringAsync(Management, Ct);
+        Assert.Contains("name=\"CurrentPassword\"", page);
+        Assert.DoesNotContain("name=\"AuthenticatorCode\"", page);
+        var fields = fixture.AuthenticatorFields(page);
+        fields["ConfirmDelete"] = "true";
+
+        var rejected = await PostAsync(client, handler, page, fields);
+        Assert.Equal(HttpStatusCode.OK, rejected.StatusCode);
+        Assert.Contains("Enter your current local password.", await rejected.Content.ReadAsStringAsync(Ct));
+        Assert.NotNull((await fixture.ReadSettingsAsync())!.AccountLabel);
+
+        fields.Remove("AuthenticatorCode");
+        fields["CurrentPassword"] = Password;
+        var completed = await PostAsync(client, handler, page, fields);
+        Assert.Equal(HttpStatusCode.Redirect, completed.StatusCode);
+        var provider = await fixture.ReadSettingsAsync();
+        if (handler == "Unbind")
+            Assert.Null(Assert.IsType<OidcProviderSettings>(provider).AccountLabel);
+        else
+            Assert.Null(provider);
     }
 
     [Theory]
@@ -389,7 +430,7 @@ public class OidcBindingIntegrationTests
         Assert.Equal("owner", await ReadUsernameAsync(external));
 
         settings = await local.GetStringAsync(Management, Ct);
-        var fields = fixture.ProofFields(settings);
+        var fields = fixture.AuthenticatorFields(settings);
         fields["ConfirmDelete"] = "true";
         var handler = change == "Delete" ? "Delete" : "Unbind";
         Assert.Equal(HttpStatusCode.Redirect, (await PostAsync(local, handler, settings, fields)).StatusCode);
@@ -545,12 +586,18 @@ public class OidcBindingIntegrationTests
             return client;
         }
 
-        public Dictionary<string, string> ProofFields(string page) => new()
+        public Dictionary<string, string> AuthenticatorFields(string page) => new()
         {
             ["Revision"] = ReadValue(page, "Revision"),
-            ["CurrentPassword"] = Password,
             ["AuthenticatorCode"] = new Totp(Base32Encoding.ToBytes(TotpSecret)).ComputeTotp()
         };
+
+        public Dictionary<string, string> ProofFields(string page)
+        {
+            var fields = AuthenticatorFields(page);
+            fields["CurrentPassword"] = Password;
+            return fields;
+        }
 
         public Dictionary<string, string> ProviderFields(string page, string? secret = null)
         {

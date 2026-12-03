@@ -79,7 +79,7 @@
                             }
                         </div>
                     </div>
-                    <partial name="_OidcLocalProof" model='@ValueTuple.Create("oidc-save", Model.RequireTotp)' />
+                    <partial name="_OidcLocalProof" model='@ValueTuple.Create("oidc-save", Model.RequireTotp, true)' />
                 </form>
                 <div class="button-row">
                     <fluent-button type="submit" form="oidc-save-provider" appearance="primary">@(provider?.AccountLabel is null ? "Save and continue" : "Save changes")</fluent-button>
@@ -106,7 +106,7 @@
 
                 <form method="post" asp-page-handler="Bind" class="account-form">
                     <input type="hidden" name="Revision" value="@provider.Revision" />
-                    <partial name="_OidcLocalProof" model='@ValueTuple.Create("oidc-bind", Model.RequireTotp)' />
+                    <partial name="_OidcLocalProof" model='@ValueTuple.Create("oidc-bind", Model.RequireTotp, true)' />
                     <div class="button-row">
                         <fluent-button type="submit" appearance="primary">@(Model.AttemptId is null ? "Start binding" : "Start again")</fluent-button>
                         @if (Model.AttemptId is null)
@@ -173,12 +173,12 @@
 
         @if (canUnbind)
         {
-            <partial name="_OidcProviderActionDialog" model='@ValueTuple.Create("Unbind", provider!.Revision, Model.RequireTotp, unbindError)' />
+            <partial name="_OidcProviderActionDialog" model='@ValueTuple.Create("Unbind", provider!.Revision, Model.IsTotpConfigured, unbindError)' />
         }
 
         @if (canDelete)
         {
-            <partial name="_OidcProviderActionDialog" model='@ValueTuple.Create("Delete", provider!.Revision, Model.RequireTotp, deleteError)' />
+            <partial name="_OidcProviderActionDialog" model='@ValueTuple.Create("Delete", provider!.Revision, Model.IsTotpConfigured, deleteError)' />
         }
     }
 </section>

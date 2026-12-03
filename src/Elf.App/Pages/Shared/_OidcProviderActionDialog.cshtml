@@ -1,4 +1,4 @@
-@model (string Action, Guid Revision, bool RequireTotp, bool HasError)
+@model (string Action, Guid Revision, bool IsTotpConfigured, bool HasError)
 @{
     var delete = Model.Action == "Delete";
     var title = delete ? "Delete provider" : "Unbind account";
@@ -20,7 +20,7 @@
                 <div class="account-callout danger" asp-validation-summary="ModelOnly" role="alert" tabindex="-1" data-oidc-errors></div>
             }
             <input type="hidden" name="Revision" value="@Model.Revision" />
-            <partial name="_OidcLocalProof" model='@ValueTuple.Create(id, Model.RequireTotp)' />
+            <partial name="_OidcLocalProof" model='@ValueTuple.Create(id, Model.IsTotpConfigured, !Model.IsTotpConfigured)' />
             @if (delete)
             {
                 <div class="oidc-confirm-delete">

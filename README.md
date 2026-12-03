@@ -168,9 +168,9 @@ Keep `DataProtectionKeys` and `OidcProvider` with the database when backing up o
 
 In **Account → Manage third-party sign-in**, copy the HTTPS callback URL and register it with the provider. For example, register `https://elf.example.com/admin/signin-oidc`. Use a public HTTPS provider that supports authorization code flow with PKCE.
 
-Save the provider's display name, authority, client ID, and client secret. Select **Start binding**, authenticate at the provider, and check the external identity before selecting **Confirm binding**. Provider changes and the start of a binding require the local password and applicable authenticator code.
+Save the provider's display name, authority, client ID, and client secret. Select **Start binding**, authenticate at the provider, and check the external identity before selecting **Confirm binding**. Saving and starting a binding require the local password and applicable authenticator code.
 
-Enter the replacement client secret and save to rotate it. To change the authority or client ID, first unbind the external account. Unbinding retains the provider configuration. Deleting the provider removes both its settings and binding.
+Enter the replacement client secret and save to rotate it. To change the authority or client ID, first unbind the external account. Unbinding and deletion require an authenticator code when the local account has TOTP configured. Accounts without TOTP use the local password for these two actions. Unbinding retains the provider configuration. Deleting the provider requires explicit confirmation and removes both its settings and binding.
 
 ### Deployment Topology
 
