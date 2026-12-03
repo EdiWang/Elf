@@ -1223,6 +1223,29 @@ main {
     gap: 8px;
 }
 
+.button-row.oidc-bind-actions {
+    flex-wrap: nowrap;
+}
+
+.oidc-bind-actions form {
+    min-width: 0;
+}
+
+.oidc-bind-actions form fluent-button {
+    max-width: 100%;
+}
+
+.oidc-delete-button {
+    min-width: 32px;
+    padding-inline: 0;
+    color: var(--danger);
+    border-color: var(--danger);
+}
+
+.oidc-delete-button:hover {
+    background-color: var(--danger-bg);
+}
+
 .account-oidc .account-form {
     gap: 12px;
 }

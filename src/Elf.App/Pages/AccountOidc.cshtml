@@ -112,7 +112,7 @@
                     <input type="hidden" name="Revision" value="@provider.Revision" />
                     <partial name="_OidcLocalProof" model='@ValueTuple.Create("oidc-bind", Model.RequireTotp, true)' />
                 </form>
-                <div class="button-row">
+                <div class="button-row oidc-bind-actions">
                     <fluent-button type="submit" form="oidc-start-binding" appearance="primary">@(Model.AttemptId is null ? "Start binding" : "Start again")</fluent-button>
                     @if (Model.AttemptId is { } attemptId)
                     {
@@ -127,6 +127,10 @@
                             <input type="hidden" name="editProvider" value="true" />
                             <fluent-button type="submit" appearance="secondary">Back to provider settings</fluent-button>
                         </form>
+                        <fluent-button type="button" class="oidc-delete-button" icon-only title="Delete provider"
+                                       aria-label="Delete provider" aria-haspopup="dialog" data-oidc-dialog="oidc-delete-dialog">
+                            <i class="bi bi-trash" aria-hidden="true"></i>
+                        </fluent-button>
                     }
                 </div>
             </section>
@@ -167,14 +171,12 @@
                         <fluent-button type="submit" appearance="primary">Edit provider</fluent-button>
                     </form>
                     <fluent-button type="button" appearance="secondary" aria-haspopup="dialog" data-oidc-dialog="oidc-unbind-dialog">Unbind account</fluent-button>
-                    <fluent-button type="button" appearance="secondary" aria-haspopup="dialog" data-oidc-dialog="oidc-delete-dialog">Delete provider</fluent-button>
+                    <fluent-button type="button" class="oidc-delete-button" icon-only title="Delete provider"
+                                   aria-label="Delete provider" aria-haspopup="dialog" data-oidc-dialog="oidc-delete-dialog">
+                        <i class="bi bi-trash" aria-hidden="true"></i>
+                    </fluent-button>
                 </div>
             </section>
-        }
-
-        @if (canDelete && step == OidcSettingsStep.Bind)
-        {
-            <div class="button-row"><fluent-button type="button" appearance="secondary" aria-haspopup="dialog" data-oidc-dialog="oidc-delete-dialog">Delete provider</fluent-button></div>
         }
 
         @if (canUnbind)
