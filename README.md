@@ -106,7 +106,7 @@ PostgreSQL data is stored in the named Docker volume `elf-postgres-data`. Stop t
 docker compose down
 ```
 
-The CI workflow tests the solution, then publishes the merged image as `ediwang/elf:latest` and `ediwang/elf:<commit-sha>`; it does not deploy or change production traffic. To pin a tested build, set `ELF_IMAGE` in `.env` to its commit tag or registry digest before `docker compose pull`.
+Pushes to `master` run the tests and build the Docker image without publishing it. When `master` is ready for release, merge it into `release`. A push to `release` runs the tests, builds the image, and publishes `ediwang/elf:latest` and `ediwang/elf:<commit-sha>`. Deployment is handled separately. To pin a published build, set `ELF_IMAGE` in `.env` to its commit tag or registry digest before `docker compose pull`.
 
 To remove the database volume and start over, run the following only when you intentionally want to delete the local database:
 

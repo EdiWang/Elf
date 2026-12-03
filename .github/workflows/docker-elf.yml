@@ -2,9 +2,9 @@ name: Elf Single Image (Docker)
 
 on:
   push:
-    branches: [ master ]
+    branches: [ master, release ]
   pull_request:
-    branches: [ master ]
+    branches: [ master, release ]
   workflow_dispatch:
 
 permissions:
@@ -31,19 +31,23 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v6
       - name: Log in to Docker Hub
+        if: github.event_name == 'push' && github.ref == 'refs/heads/release'
         uses: docker/login-action@v4
         with:
           username: ${{ secrets.DOCKER_HUB_USERNAME }}
           password: ${{ secrets.DOCKER_HUB_ACCESS_TOKEN }}
-      - name: Build and push merged application
+      - name: Build application image
         id: docker_build
         uses: docker/build-push-action@v7
+        env:
+          IMAGE_NAMESPACE: ${{ secrets.DOCKER_HUB_USERNAME || 'ediwang' }}
         with:
           context: ./src
           file: ./src/Dockerfile
-          push: true
+          push: ${{ github.event_name == 'push' && github.ref == 'refs/heads/release' }}
           tags: |
-            ${{ secrets.DOCKER_HUB_USERNAME }}/elf:latest
-            ${{ secrets.DOCKER_HUB_USERNAME }}/elf:${{ github.sha }}
+            ${{ env.IMAGE_NAMESPACE }}/elf:latest
+            ${{ env.IMAGE_NAMESPACE }}/elf:${{ github.sha }}
       - name: Image digest
+        if: github.event_name == 'push' && github.ref == 'refs/heads/release'
         run: echo ${{ steps.docker_build.outputs.digest }}
