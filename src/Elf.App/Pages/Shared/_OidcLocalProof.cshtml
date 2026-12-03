@@ -1,6 +1,6 @@
 @model (string Id, bool RequireTotp, bool RequirePassword)
 
-<div class="form-grid @(Model.RequireTotp && Model.RequirePassword ? "two-even" : null)">
+<div class="form-grid">
     @if (Model.RequirePassword)
     {
         <fluent-text-input id="@(Model.Id + "-password")" name="CurrentPassword" type="password"

@@ -154,6 +154,10 @@ fluent-button.button-icon-only .bi,
     white-space: nowrap;
 }
 
+.navbar-back fluent-button {
+    min-width: 0;
+}
+
 .edi-btn {
     display: inline-flex;
     align-items: center;
@@ -1224,7 +1228,8 @@ main {
 }
 
 .account-oidc .form-grid {
-    column-gap: 12px;
+    max-width: 400px;
+    gap: 12px;
     margin-bottom: 0;
 }
 
@@ -1446,10 +1451,6 @@ main {
         grid-template-columns: 1fr;
     }
 
-    .account-oidc .form-grid {
-        max-width: 400px;
-    }
-
     .account-card-header {
         align-items: flex-start;
         flex-direction: column;
@@ -1500,6 +1501,10 @@ main {
 
     .navbar-back span {
         display: none;
+    }
+
+    .navbar-back .bi {
+        margin-right: 0;
     }
 
     .navbar-right {

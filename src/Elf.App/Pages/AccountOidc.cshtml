@@ -12,10 +12,12 @@
 }
 
 @section navbarBack {
-    <a class="edi-btn navbar-back" asp-page="/Account" aria-label="Back to Account">
-        <i class="bi bi-arrow-left" aria-hidden="true"></i>
-        <span>Back to Account</span>
-    </a>
+    <form class="navbar-back" asp-page="/Account" method="get">
+        <fluent-button class="edi-btn" type="submit" appearance="outline" size="small" aria-label="Back to Account">
+            <i class="bi bi-arrow-left" aria-hidden="true"></i>
+            <span>Back to Account</span>
+        </fluent-button>
+    </form>
 }
 
 <section class="account-sections account-oidc" aria-labelledby="oidc-title">
@@ -43,7 +45,9 @@
 
     @if (!Model.CanManage)
     {
-        <p><a asp-page="/Auth/SignIn">Sign in locally again</a> to manage the provider.</p>
+        <form asp-page="/Auth/SignIn" method="get" class="button-row">
+            <fluent-button type="submit" appearance="primary">Sign in locally again</fluent-button>
+        </form>
     }
     else
     {
@@ -63,7 +67,7 @@
 
                 <form id="oidc-save-provider" method="post" asp-page-handler="Save" class="account-form">
                     <input type="hidden" name="Revision" value="@provider?.Revision" />
-                    <div class="form-grid two-even">
+                    <div class="form-grid">
                         <fluent-text-input id="oidc-display-name" name="DisplayName" maxlength="100"
                                            value="@(Model.DisplayName ?? provider?.DisplayName)" required>Display name</fluent-text-input>
                         <fluent-text-input id="oidc-authority" name="Authority" type="url" maxlength="500"
@@ -83,15 +87,11 @@
                 </form>
                 <div class="button-row">
                     <fluent-button type="submit" form="oidc-save-provider" appearance="primary">@(provider?.AccountLabel is null ? "Save and continue" : "Save changes")</fluent-button>
-                    @if (provider?.AccountLabel is not null)
+                    @if (provider is not null)
                     {
                         <form asp-page="/AccountOidc" method="get">
-                            <fluent-button type="submit" appearance="secondary">Cancel editing</fluent-button>
+                            <fluent-button type="submit" appearance="secondary">@(provider.AccountLabel is null ? "Continue with saved settings" : "Cancel editing")</fluent-button>
                         </form>
-                    }
-                    else if (provider is not null)
-                    {
-                        <a asp-page="/AccountOidc">Continue with saved settings</a>
                     }
                 </div>
             </section>
@@ -104,25 +104,27 @@
                     ? $"Verify your local account to continue to {provider.DisplayName}."
                     : $"Finish signing in with {provider.DisplayName}, or start again below.")</p>
 
-                <form method="post" asp-page-handler="Bind" class="account-form">
+                <form id="oidc-start-binding" method="post" asp-page-handler="Bind" class="account-form">
                     <input type="hidden" name="Revision" value="@provider.Revision" />
                     <partial name="_OidcLocalProof" model='@ValueTuple.Create("oidc-bind", Model.RequireTotp, true)' />
-                    <div class="button-row">
-                        <fluent-button type="submit" appearance="primary">@(Model.AttemptId is null ? "Start binding" : "Start again")</fluent-button>
-                        @if (Model.AttemptId is null)
-                        {
-                            <a asp-page="/AccountOidc" asp-route-editProvider="true">Back to provider settings</a>
-                        }
-                    </div>
                 </form>
-
-                @if (Model.AttemptId is { } attemptId)
-                {
-                    <form method="post" asp-page-handler="Cancel">
-                        <input type="hidden" name="AttemptId" value="@attemptId" />
-                        <fluent-button type="submit">Cancel binding</fluent-button>
-                    </form>
-                }
+                <div class="button-row">
+                    <fluent-button type="submit" form="oidc-start-binding" appearance="primary">@(Model.AttemptId is null ? "Start binding" : "Start again")</fluent-button>
+                    @if (Model.AttemptId is { } attemptId)
+                    {
+                        <form method="post" asp-page-handler="Cancel">
+                            <input type="hidden" name="AttemptId" value="@attemptId" />
+                            <fluent-button type="submit">Cancel binding</fluent-button>
+                        </form>
+                    }
+                    else
+                    {
+                        <form asp-page="/AccountOidc" method="get">
+                            <input type="hidden" name="editProvider" value="true" />
+                            <fluent-button type="submit" appearance="secondary">Back to provider settings</fluent-button>
+                        </form>
+                    }
+                </div>
             </section>
         }
         else if (Model.PendingIdentity is { } pending && Model.AttemptId is { } reviewAttemptId)
