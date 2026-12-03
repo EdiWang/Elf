@@ -1,6 +1,6 @@
 # Elf Local Account and OIDC Sign-In Redesign
 
-B0–B4 have been accepted. B5 is pending. Last updated December 3, 2026 (Asia/Taipei).
+B0–B4 have been accepted. B5 is awaiting acceptance. Last updated December 3, 2026 (Asia/Taipei).
 
 ## Confirmed requirements
 
@@ -45,7 +45,7 @@ B0–B4 have been accepted. B5 is pending. Last updated December 3, 2026 (Asia/T
 | B2 Provider settings and key persistence | Accepted | 223 passed, 0 failed, 0 skipped. SQL Server and PostgreSQL passed fresh installs, repeated upgrades, native backup restores, and key loss recovery. | `c514d06b` | Accepted on December 2, 2026 |
 | B3 Settings and binding | Accepted | 250 passed, 0 failed, 0 skipped. HTTPS browser binding lifecycle and synthetic-provider integration passed. | `612e72a8` | Accepted |
 | B4 Third-party sign-in and session revocation | Accepted | 281 passed, 0 failed, 0 skipped. Synthetic-provider integration, the proxied HTTPS browser flow, the setup wizard, and management verification passed. The user confirmed the flow with a live OIDC provider. | `9a05ffc6`, `d261f38d`, `1bdaa1d2`, `8489e246`, `fb0dc9a3`, `e9c3e995`, `16e8ae27`, `37e4afe9`, `8985db3b` | Accepted on December 3, 2026 |
-| B5 Upgrade and release rehearsal | Pending | Pending | Pending | Await authorization to begin the rehearsal |
+| B5 Upgrade and release rehearsal | Awaiting acceptance | 281 passed, 0 failed, 0 skipped. Both databases passed fresh install, upgrade, and native-backup rollback. The candidate passed Compose startup and proxied OIDC sign-in. The user confirmed live-provider reauthentication. | `docs: document OIDC upgrade and rollback rehearsal` | Wait for B5 acceptance |
 
 ## B0 Establish the test and upgrade baseline
 
@@ -134,3 +134,14 @@ Browser interaction, a live provider, proxied HTTPS callbacks, the release image
 - Rehearse backup, database upgrade, container replacement, removal of legacy settings, local sign-in, manual binding, sign-out, and provider reauthentication in a disposable environment. Verify rollback with the old image, old configuration, and restored backup. Exercise both database providers and the single-instance release image. Check the actual `redirect_uri` behind the proxy.
 - Run the full suite and regress Admin pages and APIs, links, tags, reports, and public forwarding by token and aka. Check disabled and missing links, fallback, cache invalidation, rate limiting, tracking, and uncached redirects. Record the operating environment and image version. Record live-provider evidence separately. If the user must configure a test provider or sign in interactively, document the outstanding check and request their help.
 - **Acceptance.** An operator can use the instructions to upgrade a legacy deployment in isolation, verify local sign-in, bind a provider, and rehearse rollback. After all six batches are accepted, the user decides the timing, authorization, and rollback owner for production.
+
+### B5 evidence
+
+- The [OIDC upgrade and rollback runbook](oidc-upgrade-runbook.md) covers existing local accounts, legacy OIDC or External deployments, fresh installs, provider-specific backup and upgrade commands, local credential verification, proxy settings, manual binding, and rollback. The Compose example uses one application port and describes the temporary bootstrap password.
+- Rehearsed with source builds of `57ccfea6` and `4db2e3d7` from the repository Dockerfile. Both reported Elf 10.1.2. The local legacy and candidate image IDs were `sha256:0f6b6c352080fd075c1410a2d5231ca74c0265df2e43079c81e800807dc22490` and `sha256:09e7c4c355c565447bf3e558eaae43a76d7e4ef2dcf1628d9db4b103f6d9d1dd`. The rehearsal ran on Docker Engine 29.9.3 (Linux x86-64), Docker Compose 5.7.1, ASP.NET Core 10.0.15, PostgreSQL 18.7, and SQL Server 2022 Developer 16.0.4325.4.
+- The candidate stopped on both legacy schemas and reported that the OIDC storage upgrade was needed. Both native backups were verified, both SQL scripts ran twice, and seeded links survived. PostgreSQL retained the existing local account and enrolled TOTP. The prior cookie required a fresh sign-in. SQL Server moved from External mode without a local account to local password and TOTP enrollment. Removing the bootstrap password and replacing the container preserved local login and the established session.
+- The candidate initialized empty databases, bootstrapped local accounts, enrolled TOTP, and created persistent key rings on both providers. The supplied Compose configuration also started one candidate Elf container and a fresh PostgreSQL database on loopback. Both services became healthy, and `/health` returned HTTP 200.
+- With a trusted HTTPS reverse proxy and a controlled OIDC provider, both database configurations emitted `https://localhost:54427/admin/signin-oidc` as the actual authorization request's `redirect_uri`. Both completed configuration, manual binding, confirmation, sign-out, and repeated sign-in with `prompt=login` while the provider session existed. Replacing the candidate container preserved existing cookies and permitted fresh OIDC sign-in. PostgreSQL also passed recovery from a native backup of the upgraded database containing the provider, binding, and key ring. TOTP-only unbinding invalidated the OIDC cookie and preserved local access.
+- Restored both pre-upgrade native backups into separate databases. The pinned legacy image and original authentication setting passed on each restored database. PostgreSQL restored the local administrator and TOTP login. SQL Server restored External mode inside the isolated fixture and its original data. Both restored the seeded public redirect.
+- `dotnet test src/Elf.slnx` passed 281 tests with no failures or skips. HTTP smoke checks against the candidate on both real databases covered Admin pages and anonymous API restrictions, tag and link management, tracking persistence and reports, token and alias redirects, disabled links, missing targets, the fallback URL, invalid tokens, cache invalidation, uncached redirect headers, and per-IP rate limiting.
+- Live-provider evidence comes from the user. Binding and login worked with a real OIDC provider. The user retained the provider session, signed out of Elf, and confirmed that the provider required reauthentication and that sign-in then succeeded. The HTTPS proxy evidence comes from the isolated rehearsal.

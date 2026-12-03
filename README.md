@@ -71,7 +71,7 @@ This starts PostgreSQL and one Elf application image. The same application serve
 
 Prerequisites:
 
-- [Docker](https://www.docker.com/) with Docker Compose v2
+- [Docker](https://www.docker.com/) with Docker Compose
 - Local ports `5432` and `8080` available
 
 Create the local environment file and replace both placeholder passwords with strong values:
@@ -82,7 +82,7 @@ Copy-Item .env.example .env
 
 Set `ELF_POSTGRES_PASSWORD` to a strong value containing only letters, digits, `_`, or `-`; Compose embeds it in the PostgreSQL connection string. Keep production passwords and OIDC client secrets in the deployment secret store.
 
-The Compose file uses `postgres:18-alpine` and `ediwang/elf:latest`. It configures PostgreSQL and the merged application with the `PostgreSql` provider and built-in `Local` Admin authentication. The application port is published only on `127.0.0.1`; a reverse proxy on the same host can reach it, while remote clients cannot bypass that proxy.
+The Compose file uses `postgres:18-alpine` and `ediwang/elf:latest`. It configures Elf to use PostgreSQL and local Admin sign-in. The application port is published on `127.0.0.1` so a reverse proxy on the same host can reach it.
 
 Pull the Docker Hub images and start all services:
 
@@ -132,9 +132,7 @@ For Docker Compose, set `ELF_ADMIN_USERNAME` and `ELF_ADMIN_PASSWORD` in the dep
 
 #### Upgrading from a Legacy Authentication Mode
 
-Remove the old `Authentication:Provider` setting and `Authentication:OpenIdConnect` section, or their environment variable equivalents. Remove `ELF_AUTH_PROVIDER` and `ELF_OIDC_*` from Compose environment files. These settings no longer affect Admin access.
-
-Use the existing local account if one is present. For installations that previously relied on an identity provider or an upstream proxy for authentication, prepare the bootstrap credentials before the upgrade if a local account has never been initialized. Verify that you can open `/admin/auth/signin` and complete password and TOTP sign-in. Sign in again after upgrading because this version uses a new Admin cookie scheme.
+Use the [OIDC upgrade and rollback runbook](docs/oidc-upgrade-runbook.md) to verify local access, back up the database, apply the SQL upgrade, remove the legacy settings, and rehearse restoring the previous release. The instructions cover existing local accounts and deployments that used OpenID Connect or External authentication.
 
 #### Reverse Proxy and Forwarded Headers
 
