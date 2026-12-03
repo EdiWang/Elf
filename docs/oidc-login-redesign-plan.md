@@ -1,6 +1,6 @@
 # Elf Local Account and OIDC Sign-In Redesign
 
-B0–B3 have been accepted. B4 is awaiting acceptance. B5 is pending. Last updated December 3, 2026 (Asia/Taipei).
+B0–B4 have been accepted. B5 is pending. Last updated December 3, 2026 (Asia/Taipei).
 
 ## Confirmed requirements
 
@@ -16,8 +16,8 @@ B0–B3 have been accepted. B4 is awaiting acceptance. B5 is pending. Last updat
 ## End-to-end user flow
 
 1. For a deployment that used legacy OIDC or External mode, clean up its legacy environment settings and prepare the local administrator account. Keep existing local credentials. For a first local account, configure temporary bootstrap credentials, complete TOTP as configured, then clear the bootstrap password. Verify local sign-in in a separate session.
-2. Open `/admin/Account` and select third-party sign-in management. Register the page's public HTTPS callback with the provider, for example `https://elf.example.com/admin/signin-oidc`. Enter the display name, authority, client ID, and client secret, then complete local verification.
-3. Start the binding. After authenticating with the provider, check the external identity and explicitly confirm. Cancellation or failure can be retried. The binding becomes active once the confirmation is saved.
+2. Open `/admin/Account` and select third-party sign-in management. Register the page's public HTTPS callback with the provider, for example `https://elf.example.com/admin/signin-oidc`. Enter the display name, authority, client ID, and client secret, then save.
+3. Complete local verification on **Bind account** and start the binding. After authenticating with the provider, check the external identity and explicitly confirm. Cancellation or failure can be retried. The binding becomes active once the confirmation is saved.
 4. After sign-out, choose local credentials or the third-party button. Third-party authentication leads to the same Admin account. Unbinding hides the button and invalidates previously issued third-party sessions on their next authentication check. The local account remains usable.
 5. Keep local credential and authenticator management, `/admin/auth/me`, the Admin features, and the public forwarder. `/admin/auth/signin` serves the local form and shows the OIDC button once bound. The old `/admin/auth/identity` route, remote sign-out callback, and deployment-level OIDC challenge are retired. Signing out clears the Elf session. The next OIDC sign-in requests reauthentication from the provider.
 
@@ -44,8 +44,8 @@ B0–B3 have been accepted. B4 is awaiting acceptance. B5 is pending. Last updat
 | B1 Local sign-in and legacy mode removal | Accepted | 216 passed, 0 failed, 0 skipped. PostgreSQL HTTP, Edge sign-in and Account navigation, and Compose checks passed. | `cea6b28a` | Accepted on December 2, 2026 |
 | B2 Provider settings and key persistence | Accepted | 223 passed, 0 failed, 0 skipped. SQL Server and PostgreSQL passed fresh installs, repeated upgrades, native backup restores, and key loss recovery. | `c514d06b` | Accepted on December 2, 2026 |
 | B3 Settings and binding | Accepted | 250 passed, 0 failed, 0 skipped. HTTPS browser binding lifecycle and synthetic-provider integration passed. | `612e72a8` | Accepted |
-| B4 Third-party sign-in and session revocation | Awaiting acceptance | 281 passed, 0 failed, 0 skipped. Synthetic-provider integration, the proxied HTTPS browser flow, the setup wizard, and management verification passed. | `9a05ffc6`, `d261f38d`, `1bdaa1d2`, `8489e246`, `fb0dc9a3`, `e9c3e995`, `16e8ae27`, `37e4afe9`, `ui: align the OIDC delete icon with provider actions` | Wait for B4 acceptance |
-| B5 Upgrade and release rehearsal | Pending | Pending | Pending | Wait for B4 acceptance |
+| B4 Third-party sign-in and session revocation | Accepted | 281 passed, 0 failed, 0 skipped. Synthetic-provider integration, the proxied HTTPS browser flow, the setup wizard, and management verification passed. The user confirmed the flow with a live OIDC provider. | `9a05ffc6`, `d261f38d`, `1bdaa1d2`, `8489e246`, `fb0dc9a3`, `e9c3e995`, `16e8ae27`, `37e4afe9`, `8985db3b` | Accepted on December 3, 2026 |
+| B5 Upgrade and release rehearsal | Pending | Pending | Pending | Await authorization to begin the rehearsal |
 
 ## B0 Establish the test and upgrade baseline
 
@@ -109,7 +109,7 @@ Browser interaction, a live provider, proxied HTTPS callbacks, the release image
 - Binding uses the ASP.NET Core authorization code handler with PKCE and validates signed ID tokens. The callback stages a review for the initiating local account, session, account credentials, and provider revision. Confirmation consumes the review via an antiforgery-protected POST. Signing out discards the active attempt. The attempt expires after ten minutes and is held in process memory, so a host restart requires a new binding attempt.
 - The production backchannel accepts public HTTPS destinations, validates DNS before connecting to the resolved addresses, and disables outbound redirects and proxy use. The authorization endpoint is also checked before the browser redirect. The management page uses the request host and path base and requires HTTPS for the binding round trip.
 - `dotnet test src/Elf.slnx` passed 250 tests with 0 failures or skips (142 Elf.App, 84 Elf.Shared, and 24 Elf.TokenGenerator). Integration tests with a synthetic provider exercise discovery, signed ID tokens, PKCE, confirmation and replay handling, wrong password or TOTP, missing antiforgery, cancellation, expiration, sign-out, another session, configuration changes, and rejected state, issuer, audience, nonce, and signature. Transport tests cover rejection of unsuitable destinations.
-- Playwright CLI drove Edge against an isolated HTTPS Kestrel host with a synthetic provider. The browser completed local password and TOTP sign-in, keyboard navigation from Account, callback copy, the binding review and its initial focus, confirmation, rotation, unbinding, and deletion. Secret fields stayed blank after save. The desktop view and a 390-pixel viewport fit without horizontal overflow, and the browser reported zero errors or warnings. The live provider and production reverse proxy are verified in later batches.
+- Playwright CLI drove Edge against an isolated HTTPS Kestrel host with a synthetic provider. The browser completed local password and TOTP sign-in, keyboard navigation from Account, callback copy, the binding review and its initial focus, confirmation, rotation, unbinding, and deletion. Secret fields stayed blank after save. The desktop view and a 390-pixel viewport fit without horizontal overflow, and the browser reported zero errors or warnings.
 
 ## B4 Add third-party sign-in and session revocation
 
@@ -126,7 +126,7 @@ Browser interaction, a live provider, proxied HTTPS callbacks, the release image
 - The setup wizard renders three server-selected steps for provider configuration, binding with local proof, and explicit account confirmation. The provider callback resumes the active attempt at confirmation. Cancelling discards the pending identity and returns to binding. A completed binding shows a compact summary with access to provider editing, unbinding, and deletion. The first step requires an active administrator session and antiforgery token. The binding step requests the local password and applicable TOTP. Integration tests verify that a stale unbound form cannot change an already bound provider and that bound edits still require fresh credentials.
 - Playwright CLI drove Edge through the wizard with a synthetic provider. It verified going back to saved settings, focus and recovery after invalid local proof, refreshing and cancelling confirmation, completing binding, and opening the bound provider for editing. The four views were checked at 1280, 390, and 320 px with no horizontal overflow or browser errors or warnings. A follow-up browser check verified saving a new or existing unbound configuration without entering fresh credentials, the credential prompt on Bind account, and successful editing of a bound provider with fresh credentials.
 - Provider editing and cancellation use Fluent buttons. A red trash icon opens the deletion dialog and sits in the same row as the other provider actions. Edge verified the row at 1280, 390, and 320 px and confirmed that the icon can open the dialog from the keyboard. Unbinding and deletion use separate Fluent modal dialogs. Edge verified both actions with authenticator codes for an enrolled account and local passwords for an account without TOTP. Each dialog showed only the required field, and verification errors reopened it. Integration tests rejected missing or invalid codes for enrolled accounts even when the correct password was supplied, and verified that deletion still requires explicit confirmation. Browser checks also covered focus restoration, field reset, and narrow viewports.
-- The application uses the B2 database schema. Production proxy and live-provider verification are scheduled for B5.
+- On December 3, 2026, the user accepted B4 and confirmed that the flow worked with a live OIDC provider. B5 covers reauthentication and the HTTPS callback through the release proxy during the upgrade and rollback rehearsal.
 
 ## B5 Rehearse manual upgrades and release
 
