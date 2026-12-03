@@ -5,9 +5,15 @@
     var provider = Model.Settings;
 }
 
-<section class="account-sections" aria-labelledby="oidc-title">
+@section navbarBack {
+    <a class="edi-btn navbar-back" asp-page="/Account" aria-label="Back to Account">
+        <i class="bi bi-arrow-left" aria-hidden="true"></i>
+        <span>Back to Account</span>
+    </a>
+}
+
+<section class="account-sections account-oidc" aria-labelledby="oidc-title">
     <div class="account-header">
-        <a asp-page="/Account"><i class="bi bi-arrow-left" aria-hidden="true"></i> Back to Account</a>
         <h1 id="oidc-title">Third-party sign-in</h1>
     </div>
 

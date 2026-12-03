@@ -149,6 +149,11 @@ fluent-button.button-icon-only .bi,
     opacity: 0.85;
 }
 
+.navbar-back {
+    margin-left: 8px;
+    white-space: nowrap;
+}
+
 .edi-btn {
     display: inline-flex;
     align-items: center;
@@ -1141,6 +1146,16 @@ main {
     overflow-wrap: anywhere;
 }
 
+.account-oidc .form-grid {
+    max-width: 812px;
+    column-gap: 12px;
+}
+
+.account-oidc .form-grid fluent-text-input {
+    width: 100%;
+    max-width: 100%;
+}
+
 .account-form {
     display: grid;
     gap: 16px;
@@ -1353,9 +1368,24 @@ main {
         grid-template-columns: 1fr;
     }
 
+    .account-oidc .form-grid {
+        max-width: 400px;
+    }
+
     .account-card-header {
         align-items: flex-start;
         flex-direction: column;
+    }
+}
+
+@media (max-width: 430px) {
+    .navbar:has(.navbar-back) .navbar-secondary-label {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
     }
 }
 
@@ -1369,6 +1399,15 @@ main {
     }
 
     .navbar-time {
+        display: none;
+    }
+
+    .navbar-back {
+        min-height: 28px;
+        margin-left: 2px;
+    }
+
+    .navbar-back span {
         display: none;
     }
 

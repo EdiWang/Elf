@@ -87,9 +87,9 @@
                     </div>
                 </div>
             </div>
-            <div class="button-row">
-                <a asp-page="/AccountOidc">Manage third-party sign-in</a>
-            </div>
+            <form method="get" asp-page="/AccountOidc" class="button-row">
+                <fluent-button appearance="primary" type="submit">Manage third-party sign-in</fluent-button>
+            </form>
         </fluent-card>
     </div>
 </section>

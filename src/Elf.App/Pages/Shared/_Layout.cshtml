@@ -24,17 +24,18 @@
     <header class="navbar">
         <div class="navbar-left">
             <a class="navbar-brand" asp-area="" asp-page="/Index">Elf Admin</a>
+            @await RenderSectionAsync("navbarBack", required: false)
         </div>
         <div class="navbar-center"></div>
         <div class="navbar-right">
             <span class="navbar-time" id="navbarTime"></span>
             <a class="edi-btn" href="@forwarderBaseUrl" target="_blank">
                 <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
-                Forwarder API
+                <span class="navbar-secondary-label">Forwarder API</span>
             </a>
             <a class="edi-btn" href="https://github.com/EdiWang/Elf" target="_blank">
                 <i class="bi bi-github" aria-hidden="true"></i>
-                @VersionHelper.AppVersionBasic
+                <span class="navbar-secondary-label">@VersionHelper.AppVersionBasic</span>
             </a>
             @if (User.Identity?.IsAuthenticated == true)
             {
