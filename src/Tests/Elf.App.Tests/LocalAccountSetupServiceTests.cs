@@ -136,7 +136,8 @@ public class LocalAccountSetupServiceTests
         Assert.Equal(new LocalAccountSetupState(oldAccount.Id, false), await accounts.ReadSetupStateAsync(ct));
 
         var pending = await setup.PrepareAsync("owner", Password, ct);
-        Assert.True(_passwords.VerifyPassword(await accounts.GetAsync(ct), PreviousPassword));
+        Assert.Null(await accounts.GetAsync(ct));
+        Assert.Equal(new LocalAccountSetupState(oldAccount.Id, false), await accounts.ReadSetupStateAsync(ct));
         Assert.NotNull(await providerStore.ReadSignInBindingAsync(ct));
         var account = await setup.CompleteAsync(pending, null, ct);
 
@@ -172,7 +173,7 @@ public class LocalAccountSetupServiceTests
     private (LocalAccountStore Store, LocalAccountSetupService Setup) CreateServices(ElfDbContext db, bool requireTotp)
     {
         var options = Options.Create(new AuthenticationSettings { Totp = new() { Enabled = requireTotp } });
-        var store = new LocalAccountStore(db, options, _passwords, NullLogger<LocalAccountStore>.Instance);
+        var store = new LocalAccountStore(db, NullLogger<LocalAccountStore>.Instance);
         return (store, new LocalAccountSetupService(store, _passwords, new LocalAccountTotpService(), options, _clock));
     }
 

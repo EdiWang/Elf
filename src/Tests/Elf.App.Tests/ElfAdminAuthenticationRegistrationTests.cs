@@ -20,6 +20,7 @@ public class ElfAdminAuthenticationRegistrationTests
 
         var schemeProvider = serviceProvider.GetRequiredService<IAuthenticationSchemeProvider>();
         Assert.NotNull(await schemeProvider.GetSchemeAsync(ElfAuthSchemes.Local));
+        Assert.NotNull(await schemeProvider.GetSchemeAsync(ElfAuthSchemes.InitialAccountSetup));
         Assert.NotNull(await schemeProvider.GetSchemeAsync(ElfAuthSchemes.LocalAccountSetup));
         Assert.NotNull(await schemeProvider.GetSchemeAsync(ElfAuthSchemes.LocalAccountTwoFactor));
 

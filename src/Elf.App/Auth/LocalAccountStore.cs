@@ -1,7 +1,6 @@
 using Elf.Data;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Options;
 using Npgsql;
 using System.Text.Json;
 
@@ -11,22 +10,16 @@ public interface ILocalAccountStore
 {
     Task<LocalAccountSettings> GetAsync(CancellationToken ct = default);
 
-    Task<LocalAccountSettings> GetOrCreateAsync(CancellationToken ct = default);
-
     Task SaveAsync(LocalAccountSettings account, CancellationToken ct = default);
 }
 
 public class LocalAccountStore(
     ElfDbContext dbContext,
-    IOptions<AuthenticationSettings> authenticationOptions,
-    ILocalAccountPasswordService passwordService,
     ILogger<LocalAccountStore> logger) : ILocalAccountStore
 {
     public const string ConfigurationKey = "LocalAccount";
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
-
-    private readonly AuthenticationSettings _authenticationSettings = authenticationOptions.Value;
 
     public async Task<LocalAccountSettings> GetAsync(CancellationToken ct = default)
     {
@@ -38,7 +31,8 @@ public class LocalAccountStore(
 
         try
         {
-            return ReadAccount(entity);
+            var account = ReadAccount(entity);
+            return account.SetupRevision != Guid.Empty ? account : null;
         }
         catch (JsonException ex)
         {
@@ -99,38 +93,6 @@ public class LocalAccountStore(
             if (provider is not null)
                 dbContext.Entry(provider).State = EntityState.Detached;
         }
-    }
-
-    public async Task<LocalAccountSettings> GetOrCreateAsync(CancellationToken ct = default)
-    {
-        var existingAccount = await GetAsync(ct);
-        if (existingAccount is not null)
-        {
-            return existingAccount;
-        }
-
-        var bootstrapPassword = _authenticationSettings.Local.BootstrapPassword;
-        if (string.IsNullOrWhiteSpace(bootstrapPassword))
-        {
-            logger.LogWarning(
-                "Local account is not initialized. Configure Authentication:Local:BootstrapPassword to create the first account.");
-            return null;
-        }
-
-        var username = string.IsNullOrWhiteSpace(_authenticationSettings.Local.BootstrapUsername)
-            ? "admin"
-            : _authenticationSettings.Local.BootstrapUsername.Trim();
-
-        var account = new LocalAccountSettings
-        {
-            Username = username
-        };
-        account.PasswordHash = passwordService.HashPassword(account, bootstrapPassword);
-
-        await SaveAsync(account, ct);
-        logger.LogInformation("Initialized local account '{Username}' from bootstrap configuration.", account.Username);
-
-        return account;
     }
 
     public async Task SaveAsync(LocalAccountSettings account, CancellationToken ct = default)

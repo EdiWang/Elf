@@ -33,6 +33,11 @@ public static class ServiceCollectionExtensions
         // The new scheme uses a separate protection purpose from the former shared cookie.
         services.AddAuthentication(ElfAuthSchemes.Local)
             .AddCookie(ElfAuthSchemes.Local, ConfigureApplicationCookie)
+            .AddCookie(ElfAuthSchemes.InitialAccountSetup, options =>
+            {
+                options.Cookie.Name = ".Elf.InitialAccountSetup";
+                options.SlidingExpiration = false;
+            })
             .AddCookie(ElfAuthSchemes.LocalAccountSetup, options =>
             {
                 options.Cookie.Name = ".Elf.LocalAccount.Setup";

@@ -74,7 +74,7 @@ Prerequisites:
 - [Docker](https://www.docker.com/) with Docker Compose
 - Local ports `5432` and `8080` available
 
-Create the local environment file and replace both placeholder passwords with strong values:
+Create the local environment file and set a strong database password.
 
 ```powershell
 Copy-Item .env.example .env
@@ -98,7 +98,7 @@ Elf initializes an empty database schema during startup. Open the application at
 - Admin UI: <http://localhost:8080/admin>
 - Public redirects: <http://localhost:8080/fw/{token}> and <http://localhost:8080/aka/{akaName}>
 
-Sign in to Admin with `ELF_ADMIN_USERNAME` and `ELF_ADMIN_PASSWORD` from `.env`, then complete the required TOTP setup. `ELF_FORWARDER_BASE_URL` controls the public base URL used by Admin when it generates forward links.
+Open Admin while access is restricted to the operator. Set the administrator username and password in the browser, then verify the authenticator code. Elf opens Admin and enables public redirects when setup succeeds. `ELF_FORWARDER_BASE_URL` controls the public base URL used by Admin when it generates forward links.
 
 PostgreSQL data is stored in the named Docker volume `elf-postgres-data`. Stop the services while keeping the data with:
 
@@ -120,19 +120,11 @@ Elf protects Admin with a single local administrator account. Sign-in uses a pas
 
 #### Local Account
 
-Set the initial credentials through the deployment environment.
+Restrict access to Admin through the internal network or reverse proxy until setup is complete. Anyone who can reach the setup page before completion can create the administrator.
 
-```bash
-Authentication__Local__BootstrapUsername=admin
-Authentication__Local__BootstrapPassword=<Your Strong Admin Password>
-Authentication__Totp__Issuer=Elf
-```
+Open `/admin` and follow the setup page. Choose a username and password. When `Authentication:Totp:Enabled` is true, scan the QR code and verify a current code to finish. Elf then signs you in automatically. During setup, health checks at `/` and `/health` continue to respond. Public redirects and Admin APIs return HTTP 503 until the administrator is configured.
 
-For Docker Compose, set `ELF_ADMIN_USERNAME` and `ELF_ADMIN_PASSWORD` in the deployment environment file. Elf uses the bootstrap password to create the account when the `LocalAccount` record in `ElfConfiguration` is absent. After the first sign-in and TOTP setup, manage credentials from the Admin Account page and clear the bootstrap password from the deployment.
-
-#### Upgrading from a Legacy Authentication Mode
-
-Use the [OIDC upgrade and rollback runbook](docs/oidc-upgrade-runbook.md) to verify local access, back up the database, apply the SQL upgrade, remove the legacy settings, and rehearse restoring the previous release. The instructions cover existing local accounts and deployments that used OpenID Connect or External authentication.
+An existing installation with the current schema also requires this setup once when moving to this version. Use the newly chosen credentials after setup. Finishing setup invalidates previous sessions and clears the OIDC identity binding. The provider settings and key ring stay in the database, so the administrator can bind the intended identity again from Account.
 
 #### Reverse Proxy and Forwarded Headers
 
@@ -149,16 +141,9 @@ Keep the `/admin` path prefix when proxying. Bind the application port to loopba
 
 If you still have a valid Admin session, use the Account page to reset the authenticator. This signs out the current session and forces TOTP setup on the next password login.
 
-If all authenticator access is lost, stop Elf and back up the database. Configure a temporary strong `Authentication__Local__BootstrapPassword` and remove the `LocalAccount` row from `ElfConfiguration`. This also removes any OIDC provider settings and binding associated with that account. Restart Elf, sign in with the bootstrap credentials, and complete TOTP setup for the replacement account.
+If all administrator access is lost, restrict access to Admin, stop Elf, and back up the database. Removing the `LocalAccount` row from `ElfConfiguration` while Elf is stopped reopens browser setup on the next start. That removal also deletes the associated OIDC provider settings and binding. Configure the replacement account before reopening Admin to other users.
 
-#### Authentication Storage Upgrade
-
-Before starting this version against an existing database, stop Elf, back up its database, and run the script for your provider. The scripts are repeatable. New installations initialize the schema on first startup.
-
-- [SQL Server upgrade](docs/upgrade-oidc-storage.sql)
-- [PostgreSQL upgrade](docs/upgrade-oidc-storage.postgresql.sql)
-
-The upgrade adds a stable account ID to `ElfConfiguration` and leaves the stored password hash and TOTP settings intact. Sign in again after the first upgrade from a host-local key ring.
+#### Authentication Storage
 
 Keep `DataProtectionKeys` and `OidcProvider` with the database when backing up or restoring Elf. The key ring protects sign-in cookies, antiforgery tokens, and OIDC client secrets. Restrict access to the database and its backups and use encryption at rest for both. The same backup should include both the encrypted credentials and their keys. If the keys are lost, restore the matching key ring if available. With a replacement key ring, sign in with the local password and TOTP again, then save the provider's client secret again in Account.
 

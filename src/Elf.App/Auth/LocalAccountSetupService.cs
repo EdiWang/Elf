@@ -5,7 +5,7 @@ using System.ComponentModel.DataAnnotations;
 
 namespace Elf.App.Auth;
 
-internal sealed class LocalAccountSetupService(
+public sealed class LocalAccountSetupService(
     LocalAccountStore accounts,
     ILocalAccountPasswordService passwords,
     ILocalAccountTotpService totp,
@@ -14,7 +14,7 @@ internal sealed class LocalAccountSetupService(
 {
     private static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(10);
 
-    public async Task<PendingLocalAccountSetup> PrepareAsync(
+    internal async Task<PendingLocalAccountSetup> PrepareAsync(
         string? username, string? password, CancellationToken ct = default)
     {
         username = username?.Trim();
@@ -38,11 +38,11 @@ internal sealed class LocalAccountSetupService(
         };
     }
 
-    public Task<LocalAccountSettings> CompleteAsync(
+    internal Task<LocalAccountSettings> CompleteAsync(
         PendingLocalAccountSetup pending, string? code, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(pending);
-        if (pending.ExpiresAt <= clock.GetUtcNow() || pending.RequiresTotp != options.Value.Totp.Enabled)
+        if (!IsCurrent(pending))
             throw new ValidationException("Account setup has expired. Start again.");
         if (pending.RequiresTotp && !totp.VerifyCode(pending.TotpSecret!, code ?? string.Empty))
             throw new ValidationException("Invalid authenticator code.");
@@ -58,6 +58,9 @@ internal sealed class LocalAccountSetupService(
 
         return accounts.CompleteSetupAsync(account, pending.ExpectedAccountId, ct);
     }
+
+    internal bool IsCurrent(PendingLocalAccountSetup pending) =>
+        pending.ExpiresAt > clock.GetUtcNow() && pending.RequiresTotp == options.Value.Totp.Enabled;
 }
 
 internal sealed class PendingLocalAccountSetup

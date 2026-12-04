@@ -5,7 +5,6 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Options;
-using QRCoder;
 using System.ComponentModel.DataAnnotations;
 
 namespace Elf.App.Pages.Auth;
@@ -98,22 +97,12 @@ public class SetupAuthenticatorModel(
         SetupKey = account.TotpSecret;
         var issuer = _authenticationSettings.Totp.Issuer;
         var authenticatorUri = totpService.BuildAuthenticatorUri(issuer, account.Username, account.TotpSecret);
-        QrCodeImageUri = CreateQrCodeImageUri(authenticatorUri);
+        QrCodeImageUri = AuthenticatorQrCode.Create(authenticatorUri);
     }
 
     private async Task SignInAdminAsync(LocalAccountSettings account)
     {
         var principal = LocalAccountPrincipalFactory.CreateSession(account);
         await HttpContext.SignInAsync(ElfAuthSchemes.Local, principal);
-    }
-
-    private static string CreateQrCodeImageUri(string authenticatorUri)
-    {
-        using var qrGenerator = new QRCodeGenerator();
-        using var qrCodeData = qrGenerator.CreateQrCode(authenticatorUri, QRCodeGenerator.ECCLevel.Q);
-        var qrCode = new PngByteQRCode(qrCodeData);
-        var qrCodeBytes = qrCode.GetGraphic(8);
-
-        return $"data:image/png;base64,{Convert.ToBase64String(qrCodeBytes)}";
     }
 }

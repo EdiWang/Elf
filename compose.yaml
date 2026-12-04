@@ -36,8 +36,6 @@ services:
       RateLimit__WindowSeconds: "1"
       RateLimit__QueueLimit: "0"
       ForwardedHeaders__Enabled: "true"
-      Authentication__Local__BootstrapUsername: ${ELF_ADMIN_USERNAME:-admin}
-      Authentication__Local__BootstrapPassword: ${ELF_ADMIN_PASSWORD:-}
       Authentication__Totp__Enabled: "true"
       Authentication__Totp__Issuer: Elf
       ForwarderBaseUrl: ${ELF_FORWARDER_BASE_URL:-https://go.edi.wang}

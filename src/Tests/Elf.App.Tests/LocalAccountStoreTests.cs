@@ -2,7 +2,6 @@ using Elf.App.Auth;
 using Elf.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Options;
 using System.Text.Json;
 
 namespace Elf.App.Tests;
@@ -28,6 +27,7 @@ public class LocalAccountStoreTests
         var account = new LocalAccountSettings
         {
             Username = " admin ",
+            SetupRevision = Guid.NewGuid(),
             PasswordHash = "hash",
             TotpSecret = "ABCDEF234567",
             IsTotpEnabled = true
@@ -47,6 +47,7 @@ public class LocalAccountStoreTests
 
         Assert.NotNull(savedAccount);
         Assert.Equal("admin", savedAccount.Username);
+        Assert.Equal(account.SetupRevision, savedAccount.SetupRevision);
         Assert.Equal("hash", savedAccount.PasswordHash);
         Assert.Equal("ABCDEF234567", savedAccount.TotpSecret);
         Assert.True(savedAccount.IsTotpEnabled);
@@ -60,7 +61,7 @@ public class LocalAccountStoreTests
         var ct = TestContext.Current.CancellationToken;
         await using var dbContext = CreateDbContext();
         var store = CreateStore(dbContext);
-        var account = new LocalAccountSettings { Username = "original", PasswordHash = "original-hash" };
+        var account = new LocalAccountSettings { Username = "original", PasswordHash = "original-hash", SetupRevision = Guid.NewGuid() };
         await store.SaveAsync(account, ct);
         var id = account.Id;
 
@@ -71,6 +72,7 @@ public class LocalAccountStoreTests
         var stored = await store.GetAsync(ct);
         Assert.NotNull(stored);
         Assert.Equal(id, stored.Id);
+        Assert.Equal(account.SetupRevision, stored.SetupRevision);
         Assert.Equal("renamed", stored.Username);
         Assert.Equal("replacement-hash", stored.PasswordHash);
     }
@@ -81,11 +83,11 @@ public class LocalAccountStoreTests
         var ct = TestContext.Current.CancellationToken;
         await using var dbContext = CreateDbContext();
         var store = CreateStore(dbContext);
-        var original = new LocalAccountSettings { Username = "admin", PasswordHash = "original-hash" };
+        var original = new LocalAccountSettings { Username = "admin", PasswordHash = "original-hash", SetupRevision = Guid.NewGuid() };
         await store.SaveAsync(original, ct);
         dbContext.ElfConfiguration.Remove(await dbContext.ElfConfiguration.SingleAsync(ct));
         await dbContext.SaveChangesAsync(ct);
-        var replacement = new LocalAccountSettings { Username = original.Username, PasswordHash = "replacement-hash" };
+        var replacement = new LocalAccountSettings { Username = original.Username, PasswordHash = "replacement-hash", SetupRevision = Guid.NewGuid() };
         await store.SaveAsync(replacement, ct);
 
         await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => store.SaveAsync(original, ct));
@@ -95,67 +97,18 @@ public class LocalAccountStoreTests
     }
 
     [Fact]
-    public async Task GetOrCreateAsync_WhenBootstrapPasswordIsConfigured_CreatesLocalAccount()
+    public async Task GetAsync_WhenAccountRequiresFirstRunSetup_ReturnsNull()
     {
-        await using var dbContext = CreateDbContext();
-        var passwordService = new LocalAccountPasswordService();
-        var store = CreateStore(dbContext, passwordService, new AuthenticationSettings
-        {
-            Local = new LocalAuthenticationSettings
-            {
-                BootstrapUsername = " owner ",
-                BootstrapPassword = "Password1!"
-            }
-        });
-
-        var account = await store.GetOrCreateAsync(TestContext.Current.CancellationToken);
-
-        Assert.NotNull(account);
-        Assert.Equal("owner", account.Username);
-        Assert.True(passwordService.VerifyPassword(account, "Password1!"));
-        Assert.False(account.IsTotpEnabled);
-        Assert.False(account.IsTotpConfigured);
-        Assert.Equal(1, await dbContext.ElfConfiguration.CountAsync(TestContext.Current.CancellationToken));
-    }
-
-    [Fact]
-    public async Task GetOrCreateAsync_WhenAccountExists_DoesNotOverwriteIt()
-    {
-        await using var dbContext = CreateDbContext();
-        var passwordService = new LocalAccountPasswordService();
-        var store = CreateStore(dbContext, passwordService, new AuthenticationSettings
-        {
-            Local = new LocalAuthenticationSettings
-            {
-                BootstrapUsername = "bootstrap",
-                BootstrapPassword = "Password1!"
-            }
-        });
-
-        var existingAccount = new LocalAccountSettings { Username = "existing" };
-        existingAccount.PasswordHash = passwordService.HashPassword(existingAccount, "Existing1!");
-        await store.SaveAsync(existingAccount, TestContext.Current.CancellationToken);
-
-        var account = await store.GetOrCreateAsync(TestContext.Current.CancellationToken);
-
-        Assert.NotNull(account);
-        Assert.Equal("existing", account.Username);
-        Assert.True(passwordService.VerifyPassword(account, "Existing1!"));
-        Assert.False(passwordService.VerifyPassword(account, "Password1!"));
-        Assert.Equal(1, await dbContext.ElfConfiguration.CountAsync(TestContext.Current.CancellationToken));
-    }
-
-    [Fact]
-    public async Task GetOrCreateAsync_WhenBootstrapPasswordIsMissing_ReturnsNull()
-    {
+        var ct = TestContext.Current.CancellationToken;
         await using var dbContext = CreateDbContext();
         var store = CreateStore(dbContext);
+        await store.SaveAsync(new LocalAccountSettings { Username = "admin", PasswordHash = "legacy-hash" }, ct);
 
-        var account = await store.GetOrCreateAsync(TestContext.Current.CancellationToken);
-
-        Assert.Null(account);
-        Assert.Empty(await dbContext.ElfConfiguration.ToListAsync(TestContext.Current.CancellationToken));
+        Assert.Null(await store.GetAsync(ct));
+        Assert.False((await store.ReadSetupStateAsync(ct)).IsComplete);
+        Assert.Single(await dbContext.ElfConfiguration.ToListAsync(ct));
     }
+
 
     [Fact]
     public async Task GetAsync_WhenStoredJsonIsInvalid_ReturnsNull()
@@ -174,17 +127,8 @@ public class LocalAccountStoreTests
         Assert.Null(account);
     }
 
-    private static LocalAccountStore CreateStore(
-        ElfDbContext dbContext,
-        ILocalAccountPasswordService passwordService = null,
-        AuthenticationSettings authenticationSettings = null)
-    {
-        return new LocalAccountStore(
-            dbContext,
-            Options.Create(authenticationSettings ?? new AuthenticationSettings()),
-            passwordService ?? new LocalAccountPasswordService(),
-            NullLogger<LocalAccountStore>.Instance);
-    }
+    private static LocalAccountStore CreateStore(ElfDbContext dbContext) =>
+        new(dbContext, NullLogger<LocalAccountStore>.Instance);
 
     private static ElfDbContext CreateDbContext()
     {

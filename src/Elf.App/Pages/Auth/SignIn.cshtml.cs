@@ -67,7 +67,7 @@ public class SignInModel(
             return await LoadPageAsync();
         }
 
-        var account = await localAccountStore.GetOrCreateAsync(HttpContext.RequestAborted);
+        var account = await localAccountStore.GetAsync(HttpContext.RequestAborted);
         if (account is null)
         {
             logger.LogWarning("Local account sign-in failed because the account is not initialized.");

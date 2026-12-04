@@ -145,7 +145,7 @@ public class AuthPageModelTests
     [Fact]
     public async Task SetupAuthenticator_OnGetAsync_WhenSecretIsMissing_GeneratesAndStoresSecret()
     {
-        var account = new LocalAccountSettings { Id = Guid.NewGuid(), Username = "admin", PasswordHash = "hash" };
+        var account = new LocalAccountSettings { Id = Guid.NewGuid(), SetupRevision = Guid.NewGuid(), Username = "admin", PasswordHash = "hash" };
         var store = new FakeLocalAccountStore(account);
         var model = CreateSetupAuthenticatorModel(store, new FakeTotpService
         {
@@ -168,6 +168,7 @@ public class AuthPageModelTests
         var account = new LocalAccountSettings
         {
             Id = Guid.NewGuid(),
+            SetupRevision = Guid.NewGuid(),
             Username = "admin",
             PasswordHash = "hash",
             TotpSecret = "ABCDEF234567"
@@ -203,6 +204,7 @@ public class AuthPageModelTests
         var account = new LocalAccountSettings
         {
             Id = Guid.NewGuid(),
+            SetupRevision = Guid.NewGuid(),
             Username = "admin",
             PasswordHash = "hash",
             TotpSecret = "ABCDEF234567",
@@ -376,6 +378,7 @@ public class AuthPageModelTests
         var account = new LocalAccountSettings
         {
             Id = Guid.NewGuid(),
+            SetupRevision = Guid.NewGuid(),
             Username = "admin",
             TotpSecret = isTotpEnabled ? "ABCDEF234567" : string.Empty,
             IsTotpEnabled = isTotpEnabled
@@ -521,9 +524,6 @@ public class AuthPageModelTests
         public int SaveCount { get; private set; }
 
         public Task<LocalAccountSettings> GetAsync(CancellationToken ct = default) =>
-            Task.FromResult(Account);
-
-        public Task<LocalAccountSettings> GetOrCreateAsync(CancellationToken ct = default) =>
             Task.FromResult(Account);
 
         public Task SaveAsync(LocalAccountSettings account, CancellationToken ct = default)

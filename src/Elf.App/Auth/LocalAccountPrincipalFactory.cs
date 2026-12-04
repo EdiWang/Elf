@@ -23,7 +23,7 @@ public static class LocalAccountPrincipalFactory
         new(CreateIdentity(account, scheme));
 
     internal static bool MatchesAccount(ClaimsPrincipal principal, LocalAccountSettings account, string scheme) =>
-        account.Id != Guid.Empty && principal.Identity?.AuthenticationType == scheme &&
+        account.Id != Guid.Empty && account.SetupRevision != Guid.Empty && principal.Identity?.AuthenticationType == scheme &&
         principal.FindFirstValue(ClaimTypes.NameIdentifier) == account.Id.ToString() &&
         principal.FindFirstValue(SetupRevisionClaim) == ReadSetupRevision(account);
 

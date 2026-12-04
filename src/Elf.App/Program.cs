@@ -263,6 +263,7 @@ public class Program
         app.UseStaticFiles();
 
         app.UseRouting();
+        app.UseMiddleware<LocalAccountSetupMiddleware>();
         app.UseAuthentication();
         app.UseAuthorization();
         app.UseRateLimiter();
@@ -272,7 +273,7 @@ public class Program
         app.MapHealthChecks("/health", new()
         {
             ResponseWriter = PingEndpoint.WriteResponse
-        });
+        }).WithMetadata(new AllowDuringAccountSetupAttribute());
     }
 
     private static string GetRateLimitPartitionKey(HttpContext httpContext)

@@ -31,6 +31,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Reflection;
 using System.Security.Claims;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 
@@ -39,6 +40,7 @@ namespace Elf.App.Tests;
 public class AdminAuthorizationIntegrationTests
 {
     private static readonly Guid AccountId = Guid.NewGuid();
+    private static readonly Guid SetupRevision = Guid.NewGuid();
 
     [Theory]
     [InlineData("/admin")]
@@ -110,6 +112,7 @@ public class AdminAuthorizationIntegrationTests
         var account = new LocalAccountSettings
         {
             Id = AccountId,
+            SetupRevision = SetupRevision,
             Username = "admin",
             TotpSecret = new LocalAccountTotpService().GenerateSecret(),
             IsTotpEnabled = totpConfigured
@@ -118,7 +121,6 @@ public class AdminAuthorizationIntegrationTests
         account.PasswordHash = passwordService.HashPassword(account, "test-password");
         var store = new Mock<ILocalAccountStore>();
         store.Setup(x => x.GetAsync(It.IsAny<CancellationToken>())).ReturnsAsync(account);
-        store.Setup(x => x.GetOrCreateAsync(It.IsAny<CancellationToken>())).ReturnsAsync(account);
         store.Setup(x => x.SaveAsync(It.IsAny<LocalAccountSettings>(), It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
 
@@ -640,7 +642,8 @@ public class AdminAuthorizationIntegrationTests
 
     internal static WebApplicationFactory<Program> CreateFactory(
         IReadOnlyDictionary<string, string> settings = null,
-        Action<IServiceCollection> configureTestServices = null) =>
+        Action<IServiceCollection> configureTestServices = null,
+        bool setupComplete = true) =>
         new WebApplicationFactory<Program>()
             .WithWebHostBuilder(builder =>
             {
@@ -657,17 +660,20 @@ public class AdminAuthorizationIntegrationTests
 
                 builder.ConfigureTestServices(services =>
                 {
-                    UseSuccessfulStartupInitializer(services);
+                    UseSuccessfulStartupInitializer(services, setupComplete);
                     services.PostConfigure<KeyManagementOptions>(options =>
                         options.XmlRepository = new TestKeyRepository());
                     services.RemoveAll<DbContextOptions<ElfDbContext>>();
                     services.RemoveAll<IDbContextOptionsConfiguration<ElfDbContext>>();
                     services.AddDbContext<ElfDbContext>(options => options.UseInMemoryDatabase(testDatabase));
-                    var accounts = new Mock<ILocalAccountStore>();
-                    accounts.Setup(x => x.GetAsync(It.IsAny<CancellationToken>()))
-                        .ReturnsAsync(new LocalAccountSettings { Id = AccountId, Username = "admin" });
-                    services.RemoveAll<ILocalAccountStore>();
-                    services.AddSingleton(accounts.Object);
+                    if (setupComplete)
+                    {
+                        var accounts = new Mock<ILocalAccountStore>();
+                        accounts.Setup(x => x.GetAsync(It.IsAny<CancellationToken>()))
+                            .ReturnsAsync(new LocalAccountSettings { Id = AccountId, SetupRevision = SetupRevision, Username = "admin" });
+                        services.RemoveAll<ILocalAccountStore>();
+                        services.AddSingleton(accounts.Object);
+                    }
                     services.RemoveAll<IQueryMediator>();
                     services.AddSingleton<TestQueryMediator>();
                     services.AddSingleton<IQueryMediator>(serviceProvider =>
@@ -680,22 +686,40 @@ public class AdminAuthorizationIntegrationTests
     {
         var client = factory.CreateClient(options);
         var cookie = factory.Services.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>().Get(ElfAuthSchemes.Local);
-        var principal = LocalAccountPrincipalFactory.CreateSession(new LocalAccountSettings { Id = AccountId, Username = "admin" });
+        var principal = LocalAccountPrincipalFactory.CreateSession(new LocalAccountSettings { Id = AccountId, SetupRevision = SetupRevision, Username = "admin" });
         var ticket = cookie.TicketDataFormat.Protect(new AuthenticationTicket(principal, ElfAuthSchemes.Local));
         client.DefaultRequestHeaders.Add("Cookie", $"{cookie.Cookie.Name}={ticket}");
         return client;
     }
 
-    private static void UseSuccessfulStartupInitializer(IServiceCollection services)
+    private static void UseSuccessfulStartupInitializer(IServiceCollection services, bool setupComplete)
     {
         services.RemoveAll<IStartUpInitializer>();
-        services.AddScoped<IStartUpInitializer, SuccessfulStartupInitializer>();
+        services.AddScoped<IStartUpInitializer>(provider =>
+            new SuccessfulStartupInitializer(provider.GetRequiredService<ElfDbContext>(), setupComplete));
     }
 
-    private sealed class SuccessfulStartupInitializer : IStartUpInitializer
+    private sealed class SuccessfulStartupInitializer(ElfDbContext db, bool setupComplete) : IStartUpInitializer
     {
-        public Task<InitStartUpResult> InitStartUpAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult(InitStartUpResult.Success);
+        public async Task<InitStartUpResult> InitStartUpAsync(CancellationToken cancellationToken = default)
+        {
+            if (setupComplete)
+            {
+                db.ElfConfiguration.Add(new ElfConfigurationEntity
+                {
+                    CfgKey = LocalAccountStore.ConfigurationKey,
+                    LocalAccountId = AccountId,
+                    CfgValue = JsonSerializer.Serialize(new LocalAccountSettings
+                    {
+                        Username = "admin",
+                        PasswordHash = "fixture-hash",
+                        SetupRevision = SetupRevision
+                    }, new JsonSerializerOptions(JsonSerializerDefaults.Web))
+                });
+                await db.SaveChangesAsync(cancellationToken);
+            }
+            return InitStartUpResult.Success;
+        }
     }
 
     private sealed class TestKeyRepository : IXmlRepository
@@ -707,7 +731,7 @@ public class AdminAuthorizationIntegrationTests
         public void StoreElement(XElement element, string friendlyName) => _keys.Add(element);
     }
 
-    private sealed class TestQueryMediator : IQueryMediator
+    internal sealed class TestQueryMediator : IQueryMediator
     {
         public LinkEntity Link { get; set; }
 

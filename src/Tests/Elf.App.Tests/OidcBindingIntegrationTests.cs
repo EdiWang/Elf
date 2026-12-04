@@ -590,17 +590,21 @@ public class OidcBindingIntegrationTests
                 settings: new Dictionary<string, string> { ["Authentication:Totp:Enabled"] = "true" },
                 configureTestServices: services =>
                 {
-                    services.RemoveAll<ILocalAccountStore>();
-                    services.AddScoped<ILocalAccountStore, LocalAccountStore>();
                     services.AddSingleton<TestClock>();
                     services.AddSingleton<TimeProvider>(sp => sp.GetRequiredService<TestClock>());
                     services.AddSingleton<OidcPublicEndpoints, TestPublicEndpoints>();
                     services.AddHttpClient(OidcProtocol.BackchannelClient)
                         .ConfigurePrimaryHttpMessageHandler(() => provider);
-                });
+                }, setupComplete: false);
             using var scope = factory.Services.CreateScope();
             var services = scope.ServiceProvider;
-            var account = new LocalAccountSettings { Username = "admin", TotpSecret = TotpSecret, IsTotpEnabled = totpConfigured };
+            var account = new LocalAccountSettings
+            {
+                Username = "admin",
+                TotpSecret = TotpSecret,
+                IsTotpEnabled = totpConfigured,
+                SetupRevision = Guid.NewGuid()
+            };
             account.PasswordHash = services.GetRequiredService<ILocalAccountPasswordService>().HashPassword(account, Password);
             await services.GetRequiredService<ILocalAccountStore>().SaveAsync(account, Ct);
             return new Fixture(factory, provider, account);
@@ -684,6 +688,7 @@ public class OidcBindingIntegrationTests
             {
                 Username = account.Username,
                 PasswordHash = account.PasswordHash,
+                SetupRevision = Guid.NewGuid(),
                 TotpSecret = TotpSecret,
                 IsTotpEnabled = totpConfigured
             };

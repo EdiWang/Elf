@@ -1,0 +1,90 @@
+@page "/auth/setup-account"
+@model Elf.App.Pages.Auth.SetupAccountModel
+@{
+    Layout = null;
+    var title = Model.IsVerifying ? "Set up authenticator" : "Set up administrator";
+}
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <base href="@Url.Content("~/")" />
+    <link rel="icon" href="@Url.Content("~/favicon.ico")" />
+    <title>@title - Elf Admin</title>
+    <link rel="stylesheet" href="~/lib/bootstrap-icons/bootstrap-icons.min.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+</head>
+<body class="auth-page">
+    <main class="auth-shell">
+        <section class="auth-panel @(Model.IsVerifying ? "auth-panel-wide" : null)" aria-labelledby="setup-title">
+            <div class="auth-header">
+                <span class="auth-mark" aria-hidden="true"><i class="bi @(Model.IsVerifying ? "bi-qr-code" : "bi-shield-lock")"></i></span>
+                <div>
+                    <h1 id="setup-title">@title</h1>
+                    <p>@(Model.IsVerifying
+                        ? "Scan the QR code with an authenticator app, then enter the current code."
+                        : "Create the local administrator account to start using Elf.")</p>
+                </div>
+            </div>
+
+            @if (Model.IsVerifying)
+            {
+                <div class="auth-setup-grid">
+                    <div class="auth-qr-box">
+                        <img src="@Model.QrCodeImageUri" alt="Authenticator QR code" />
+                    </div>
+                    <div class="auth-setup-copy">
+                        <fluent-text-input id="setup-key" class="auth-setup-key" value="@Model.SetupKey" readonly>Manual setup key</fluent-text-input>
+                    </div>
+                </div>
+                <form method="post" asp-page-handler="Verify" class="auth-form">
+                    <div asp-validation-summary="All" class="auth-validation" role="alert"></div>
+                    <partial name="_AuthenticatorCode" />
+                    <fluent-button role="button" appearance="primary" type="submit" class="auth-submit">Verify and finish setup</fluent-button>
+                </form>
+                <form method="post" asp-page-handler="Restart" class="auth-form auth-oidc">
+                    <fluent-button role="button" appearance="outline" type="submit" class="auth-submit">Start over</fluent-button>
+                </form>
+            }
+            else
+            {
+                <form method="post" class="auth-form">
+                    <div asp-validation-summary="All" class="auth-validation" role="alert"></div>
+
+                    <fluent-text-input id="Username"
+                                       name="Username"
+                                       type="text"
+                                       required
+                                       minlength="2"
+                                       maxlength="64"
+                                       autocomplete="username"
+                                       value="@Model.Username">Username</fluent-text-input>
+                    <fluent-text-input id="Password"
+                                       name="Password"
+                                       type="password"
+                                       required
+                                       minlength="8"
+                                       maxlength="128"
+                                       autocomplete="new-password">Password</fluent-text-input>
+                    <fluent-text-input id="ConfirmPassword"
+                                       name="ConfirmPassword"
+                                       type="password"
+                                       required
+                                       minlength="8"
+                                       maxlength="128"
+                                       autocomplete="new-password">Confirm password</fluent-text-input>
+
+                    <fluent-button role="button" appearance="primary" type="submit" class="auth-submit">Continue</fluent-button>
+                </form>
+            }
+        </section>
+    </main>
+    <script src="~/js/main.mjs" type="module" asp-append-version="true"></script>
+    @if (Model.IsVerifying)
+    {
+        <script src="~/js/authenticator-code.mjs" type="module" asp-append-version="true"></script>
+    }
+</body>
+</html>
