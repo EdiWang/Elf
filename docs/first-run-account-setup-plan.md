@@ -1,6 +1,6 @@
 # Elf First-Run Administrator Setup Plan and Progress
 
-Last updated December 4, 2026 (Asia/Taipei). B0 is awaiting acceptance. B1–B3 are pending.
+Last updated December 4, 2026 (Asia/Taipei). B0 is accepted. B1 is in progress. B2 and B3 are pending.
 
 ## Required behavior
 
@@ -31,7 +31,7 @@ Last updated December 4, 2026 (Asia/Taipei). B0 is awaiting acceptance. B1–B3 
 
 ## Batch workflow and progress
 
-B0 is complete and awaits user acceptance. Before each batch, verify the checkout, the previous acceptance, and the current authorization. Preserve other working tree changes. Ask before resolving a product decision, changing a confirmed behavior, or expanding the batch scope.
+Before each batch, verify the checkout, the previous acceptance, and the current authorization. Preserve other working tree changes. Ask before resolving a product decision, changing a confirmed behavior, or expanding the batch scope.
 
 Run `dotnet test src/Elf.slnx` from the repository root for each batch and run the targeted checks below. Use disposable databases and a test OIDC provider. Record commands, pass and failure counts or concrete observations, remaining limitations, the batch commit, and the current acceptance state in this file. Keep the latest evidence for each batch and omit transcripts, superseded decisions, credentials, and raw authentication data.
 
@@ -39,8 +39,8 @@ Include this file in the same local commit as each completed batch, marked **Awa
 
 | Batch | Status | Current verification | Commit | Acceptance |
 |---|---|---|---|---|
-| B0 Baseline and test fixtures | Awaiting acceptance | 281 passed, 0 failed, 0 skipped. Disposable PostgreSQL and SQL Server HTTP checks passed. | `docs: record first-run account setup B0 baseline` | Awaiting user acceptance |
-| B1 Setup persistence and credential reset | Pending | Pending | Pending | Pending |
+| B0 Baseline and test fixtures | Accepted | 281 passed, 0 failed, 0 skipped. Disposable PostgreSQL and SQL Server HTTP checks passed. | `f51651d4` | Accepted December 4, 2026 |
+| B1 Setup persistence and credential reset | In progress | Pending | Pending | Pending |
 | B2 Setup page, request gate, and bootstrap retirement | Pending | Pending | Pending | Pending |
 | B3 Deployment instructions and release rehearsal | Pending | Pending | Pending | Pending |
 
