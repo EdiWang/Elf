@@ -1,6 +1,6 @@
 # Elf First-Run Administrator Setup Plan and Progress
 
-Last updated December 4, 2026 (Asia/Taipei). B0 and B1 are accepted. B2 is awaiting acceptance. B3 is pending.
+Last updated December 4, 2026 (Asia/Taipei). B0–B2 are accepted. B3 is in progress.
 
 ## Required behavior
 
@@ -41,8 +41,8 @@ Include this file in the same local commit as each completed batch, marked **Awa
 |---|---|---|---|---|
 | B0 Baseline and test fixtures | Accepted | 281 passed, 0 failed, 0 skipped. Disposable PostgreSQL and SQL Server HTTP checks passed. | `f51651d4` | Accepted December 4, 2026 |
 | B1 Setup persistence and credential reset | Accepted | 291 passed, 0 failed, 0 skipped. Both databases passed synchronized setup races and transactional rollback. | `81befda7` | Accepted December 4, 2026 |
-| B2 Setup page, request gate, and bootstrap retirement | Awaiting acceptance | 295 passed, 0 failed, 0 skipped. Loopback PostgreSQL HTTP and Edge setup flow passed. | `feat: enable first-run administrator setup` | Awaiting user acceptance |
-| B3 Deployment instructions and release rehearsal | Pending | Pending | Pending | Pending |
+| B2 Setup page, request gate, and bootstrap retirement | Accepted | 295 passed, 0 failed, 0 skipped. Loopback PostgreSQL HTTP and Edge setup flow passed. | `974366ca` | Accepted December 4, 2026 |
+| B3 Deployment instructions and release rehearsal | In progress | Pending | Pending | Pending |
 
 ### B0 Establish the baseline
 
