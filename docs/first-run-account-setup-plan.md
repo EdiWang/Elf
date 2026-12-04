@@ -1,6 +1,6 @@
 # Elf First-Run Administrator Setup Plan and Progress
 
-Last updated December 4, 2026 (Asia/Taipei). B0 is accepted. B1 is in progress. B2 and B3 are pending.
+Last updated December 4, 2026 (Asia/Taipei). B0 is accepted. B1 is awaiting acceptance. B2 and B3 are pending.
 
 ## Required behavior
 
@@ -23,8 +23,8 @@ Last updated December 4, 2026 (Asia/Taipei). B0 is accepted. B1 is in progress. 
 
 - Elf is a single-instance ASP.NET Core 10 application. Read [AGENTS.md](../AGENTS.md) and inspect the current branch and working tree before starting. The starting checkout when this plan was written was `master` at `7a68684d` (`Release v11.0.0`).
 - [Program.cs](../src/Elf.App/Program.cs) builds the request pipeline, preserves `/admin` as the path base, and serves health checks at `/` and `/health`. Place the setup gate where the selected endpoint and path base are available and before protected business handlers execute. Keep HTTPS, forwarded-header handling, static assets, and normal Admin authorization in the pipeline.
-- [LocalAccountStore.cs](../src/Elf.App/Auth/LocalAccountStore.cs) currently creates an account from configuration during a login POST. It stores the account as JSON in `ElfConfiguration` under the `LocalAccount` key. A persisted setup marker in that JSON lets the application distinguish a completed new setup from a pre-existing record. Verify that a database error never presents the setup form as if the account were absent.
-- [OidcProviderEntity.cs](../src/Elf.Data/OidcProviderEntity.cs) associates the provider with `ElfConfiguration.LocalAccountId` via a cascading foreign key. Retain the account row and its ID when resetting an existing installation to preserve the provider. Protect replacement of that row against concurrent submissions as well as insertion on an empty database. Current [session matching](../src/Elf.App/Auth/LocalAccountPrincipalFactory.cs) uses the account ID. Invalidate old session and pending-authentication tickets even if the new username and database account ID match their old values.
+- [LocalAccountStore.cs](../src/Elf.App/Auth/LocalAccountStore.cs) currently creates an account from configuration during a login POST. It stores the account as JSON in `ElfConfiguration` under the `LocalAccount` key. The persisted `SetupRevision` in that JSON distinguishes completed setup from a pre-existing record. The setup state read rejects an invalid stored record and propagates database failures.
+- [OidcProviderEntity.cs](../src/Elf.Data/OidcProviderEntity.cs) associates the provider with `ElfConfiguration.LocalAccountId` via a cascading foreign key. Retain the account row and its ID when resetting an existing installation to preserve the provider. Protect replacement of that row against concurrent submissions as well as insertion on an empty database. [Session matching](../src/Elf.App/Auth/LocalAccountPrincipalFactory.cs) uses the account ID and setup revision. A setup completion invalidates existing session and pending-authentication tickets even when the username and account ID are reused.
 - Reuse the local password hasher, authenticator service, QR code helper, Admin session issuance, and Fluent Razor Page patterns. Keep the pending setup state time-limited and protected. Persist a password hash and the confirmed authenticator enrollment in the same commit that marks setup complete.
 - Moonglade reference checkout is `E:/GitHub/ediwang/Moonglade` at `2c07a3d57`. Read `src/Moonglade.Web/Pages/SetupAccount.cshtml.cs`, `src/Moonglade.Web/Services/LocalAccountSetupGateMiddleware.cs`, `src/Moonglade.Auth/OwnerAccountStore.cs`, and `src/Tests/Moonglade.Web.Tests/Hosting/LocalAccountSetupHttpTests.cs`. The required behavior above is sufficient when that checkout is unavailable.
 - The previous [OIDC plan](oidc-login-redesign-plan.md) describes the current implementation. This file governs first-run setup and the retirement of bootstrap credentials.
@@ -40,7 +40,7 @@ Include this file in the same local commit as each completed batch, marked **Awa
 | Batch | Status | Current verification | Commit | Acceptance |
 |---|---|---|---|---|
 | B0 Baseline and test fixtures | Accepted | 281 passed, 0 failed, 0 skipped. Disposable PostgreSQL and SQL Server HTTP checks passed. | `f51651d4` | Accepted December 4, 2026 |
-| B1 Setup persistence and credential reset | In progress | Pending | Pending | Pending |
+| B1 Setup persistence and credential reset | Awaiting acceptance | 291 passed, 0 failed, 0 skipped. Both databases passed synchronized setup races and transactional rollback. | `feat: persist one-time administrator setup` | Awaiting user acceptance |
 | B2 Setup page, request gate, and bootstrap retirement | Pending | Pending | Pending | Pending |
 | B3 Deployment instructions and release rehearsal | Pending | Pending | Pending | Pending |
 
@@ -66,6 +66,15 @@ Include this file in the same local commit as each completed batch, marked **Awa
 - Preserve the existing account ID and provider settings on the reset path. Prepare session invalidation for the Admin cookie, pending local authentication, and OIDC. Clear the old issuer, subject, account label, and OIDC session revision. Preserve unrelated data. Verify the new storage and session rules directly in this batch. B2 exercises them through the application HTTP entry points.
 - **Checks.** Verify empty and pre-existing current-schema databases, TOTP required and disabled, invalid proof, abandoned setup, two concurrent attempts on each database, and existing OIDC settings and keys. Simulate a failed write and verify the setup and provider state stay consistent.
 - **Acceptance.** Only one completion persists. Old credentials and session tickets cannot authenticate against the reset account. OIDC settings and keys survive, and the provider is unbound. Storage and tests are committed together with the tracker.
+
+#### B1 evidence
+
+- [LocalAccountSetupService](../src/Elf.App/Auth/LocalAccountSetupService.cs) prepares a password hash and optional TOTP draft with a ten-minute lifetime. Preparation makes no database changes. Completion validates the applicable TOTP proof and calls the store to insert or reset the account. A new setup revision is persisted in the existing JSON, so no schema script is needed. The database key prevents a duplicate insertion and the account JSON is an EF concurrency token for replacement.
+- Reset retains the account ID, OIDC provider settings, and Data Protection keys. The account and provider are saved together. Clearing the binding rotates the provider revision, clears the old identity and session revision, and prevents old OIDC callbacks and tickets from becoming valid again. Local and pending authenticator tickets must match the new account setup revision.
+- `dotnet test src/Elf.slnx` passed 291 tests with 0 failures and 0 skips. [LocalAccountSetupServiceTests](../src/Tests/Elf.App.Tests/LocalAccountSetupServiceTests.cs) adds 10 cases covering TOTP on and off, invalid proof, expiration, changes to the TOTP policy, invalid credentials, corrupt data, abandoned and replayed setup, and reset with a preserved provider and revoked tickets.
+- PostgreSQL 18.7 and SQL Server Express LocalDB 17.0.4025.3 each passed on empty and existing-account databases initialized from the application SQL. Two independent contexts were synchronized immediately before each save. One insert won and the competing insert was rejected. One existing-account reset won and the competing update was rejected. Only the winning password worked. The tests verified that the provider secret still decrypted with the retained database keys, the provider was unbound, and the seeded link, alias, tag, and tracking entry survived.
+- With the existing account and provider bound, a disposable EF command interceptor forced the second write to fail after both writes had been assigned to a transaction. Both databases retained the original account JSON and provider binding after rollback. To reproduce, use the B0 database fixtures, limit EF batches to one statement, synchronize two setup completions at `SavingChangesAsync`, and inject the second-write fault in a separate reset run. Read the final records from another context. The database instances and harness files were removed.
+- B2 connects `LocalAccountStore.ReadSetupStateAsync` and `LocalAccountSetupService.PrepareAsync` / `CompleteAsync` to the gate and Razor Page. Keep the pending state protected before round-tripping it through the browser and load it only from that protected state. The existing HTTP sign-in remains active in B1. Setup redirects, protected form handling, and the removal of bootstrap configuration are verified in B2.
 
 ### B2 Deliver the page, request gate, and bootstrap retirement
 

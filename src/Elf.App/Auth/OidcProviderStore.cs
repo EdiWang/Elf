@@ -137,11 +137,17 @@ public sealed class OidcProviderStore(ElfDbContext dbContext, IDataProtectionPro
     {
         var row = (await ReadForWriteAsync(accountId, expectedRevision, ct))!;
         dbContext.OidcProvider.Attach(row);
+        ClearBinding(row);
+        await SaveChangesAsync(row, ct);
+    }
+
+    internal static void ClearBinding(OidcProviderEntity row)
+    {
         row.Issuer = null;
         row.Subject = null;
         row.AccountLabel = null;
         row.SessionRevision = null;
-        await SaveRevisionAsync(row, ct);
+        row.Revision = Guid.NewGuid();
     }
 
     public async Task DeleteAsync(Guid accountId, Guid expectedRevision, CancellationToken ct)

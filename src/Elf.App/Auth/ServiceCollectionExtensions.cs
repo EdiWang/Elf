@@ -14,7 +14,9 @@ public static class ServiceCollectionExtensions
         services.Configure<AuthenticationSettings>(configuration.GetSection("Authentication"));
         services.AddSingleton<ILocalAccountPasswordService, LocalAccountPasswordService>();
         services.AddSingleton<ILocalAccountTotpService, LocalAccountTotpService>();
-        services.AddScoped<ILocalAccountStore, LocalAccountStore>();
+        services.AddScoped<LocalAccountStore>();
+        services.AddScoped<ILocalAccountStore>(provider => provider.GetRequiredService<LocalAccountStore>());
+        services.AddScoped<LocalAccountSetupService>();
         services.AddScoped<OidcProviderStore>();
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<OidcBindingFlow>();
