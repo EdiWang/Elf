@@ -116,6 +116,8 @@ docker compose down -v
 
 ### Setup Authentication
 
+The [administrator setup and OIDC runbook](docs/oidc-upgrade-runbook.md) covers Compose, standalone deployment, and verifying the public HTTPS callback.
+
 Elf protects Admin with a single local administrator account. Sign-in uses a password and, by default, a TOTP authenticator. The public `/fw/*` and `/aka/*` routes are accessible without signing in.
 
 #### Local Account
