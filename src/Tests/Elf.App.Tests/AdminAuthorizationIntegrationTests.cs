@@ -388,7 +388,7 @@ public class AdminAuthorizationIntegrationTests
         Assert.Contains("__RequestVerificationToken", content);
         Assert.Contains("<base href=\"/admin/\"", content);
         Assert.Contains("/admin/js/main.mjs", content);
-        Assert.Contains("data-forwarder-base-url=\"https://go.edi.wang\"", content);
+        Assert.DoesNotContain("Forwarder API", content);
         Assert.Contains("/admin/Account", content);
     }
 

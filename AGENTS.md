@@ -41,7 +41,7 @@
 - `DefaultRedirectionUrl` controls the forwarder fallback target when a token is not found.
 - `FeatureManagement:AllowSelfRedirection` and `FeatureManagement:EnableTracking` are the active feature flags.
 - `ForwardedHeaders:Enabled` controls whether `UseSmartXFFHeader()` is used behind proxies.
-- `ForwarderBaseUrl` in Admin is used to generate and display public forward links.
+- Admin generates public forward links from the browser's current origin, with `/fw` and `/aka` at the site root.
 - Keep configuration keys compatible with environment variable binding, for example `ConnectionStrings__ElfDatabase`.
 
 ## Admin UI Guidelines

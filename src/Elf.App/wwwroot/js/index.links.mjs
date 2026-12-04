@@ -334,15 +334,10 @@ async function copyLinkToClipboard(fwToken) {
     }
 }
 
-function getBaseUrl() {
-    const baseUrl = window.appConfig?.forwarderBaseUrl || document.documentElement.dataset.forwarderBaseUrl || '';
-    return baseUrl.endsWith('/') ? baseUrl.slice(0, -1) : baseUrl;
-}
-
 function getForwarderUrl(token) {
-    return `${getBaseUrl()}/fw/${encodeURIComponent(token)}`;
+    return `${window.location.origin}/fw/${encodeURIComponent(token)}`;
 }
 
 function getAkaForwarderUrl(aka) {
-    return `${getBaseUrl()}/aka/${encodeURIComponent(aka)}`;
+    return `${window.location.origin}/aka/${encodeURIComponent(aka)}`;
 }

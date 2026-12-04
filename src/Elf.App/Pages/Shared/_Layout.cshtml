@@ -1,12 +1,10 @@
 ﻿@using Edi.AspNetCore.Utils
 @using Elf.Shared
-@inject IConfiguration Configuration
 @{
-    var forwarderBaseUrl = Configuration["ForwarderBaseUrl"] ?? string.Empty;
     var alpineData = ViewBag.XData as string ?? "{}";
 }
 <!DOCTYPE html>
-<html lang="en" data-forwarder-base-url="@forwarderBaseUrl">
+<html lang="en">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -29,10 +27,6 @@
         <div class="navbar-center"></div>
         <div class="navbar-right">
             <span class="navbar-time" id="navbarTime"></span>
-            <a class="edi-btn" href="@forwarderBaseUrl" target="_blank">
-                <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
-                <span class="navbar-secondary-label">Forwarder API</span>
-            </a>
             <a class="edi-btn" href="https://github.com/EdiWang/Elf" target="_blank">
                 <i class="bi bi-github" aria-hidden="true"></i>
                 <span class="navbar-secondary-label">@VersionHelper.AppVersionBasic</span>

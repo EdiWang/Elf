@@ -98,7 +98,7 @@ Elf initializes an empty database schema during startup. Open the application at
 - Admin UI: <http://localhost:8080/admin>
 - Public redirects: <http://localhost:8080/fw/{token}> and <http://localhost:8080/aka/{akaName}>
 
-Open Admin while access is restricted to the operator. Set the administrator username and password in the browser, then verify the authenticator code. Elf opens Admin and enables public redirects when setup succeeds. `ELF_FORWARDER_BASE_URL` controls the public base URL used by Admin when it generates forward links.
+Open Admin while access is restricted to the operator. Set the administrator username and password in the browser, then verify the authenticator code. Elf opens Admin and enables public redirects when setup succeeds. Admin generates public forward links using the scheme, hostname, and port shown in the browser.
 
 PostgreSQL data is stored in the named Docker volume `elf-postgres-data`. Stop the services while keeping the data with:
 

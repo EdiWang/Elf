@@ -19,7 +19,7 @@
 - `/` and `/health` are health endpoints. Admin uses `/admin`. Public links retain `/fw/{token}` and `/aka/{akaName}`.
 - Forwarding and Admin share `ElfDbContext`, EF Core, process-local `IMemoryCache`, and application settings. SQL Server and PostgreSQL are supported. Deploy one Elf application instance. The forwarder controller, handlers, background services, and schema initialization belong to `Elf.App`.
 - `src/Elf.App/Controllers/ForwardController.cs` serves token and aka routes, `fixed-ip` rate limiting, destination validation, disabled links, fallback, caching, optional tracking, and uncached responses. Admin controllers use authorization policies and antiforgery.
-- `/admin` is the path base for Admin pages, APIs, OIDC callbacks, and assets. Admin uses `ForwarderBaseUrl` to generate public links.
+- `/admin` is the path base for Admin pages, APIs, OIDC callbacks, and assets. At cutover, Admin used a configured base URL to generate public links.
 - Local `compose.yaml` runs PostgreSQL and one Elf application container. Production connects the application to existing PostgreSQL. `.github/workflows/docker-elf.yml` publishes `ediwang/elf`.
 - `src/Tests/Elf.App.Tests` covers host integration, Admin, and forwarding. The shared helper and token generator test projects remain separate.
 
@@ -77,7 +77,7 @@
 
 - [x] Load the forwarder controllers, LiteBus handlers, cache, tracking queue, and schema initialization in the Admin host. Keep the previous API project and image temporarily for comparison and rollback.
 - [x] Share `ElfDbContext`, Redis or memory cache, feature flags, limiters, auth, antiforgery, forwarded headers, security headers, and compression. Verify middleware order and scope.
-- [x] Keep `GET /fw/*`, `GET /aka/*`, and root health. Check `ForwarderBaseUrl`.
+- [x] Keep `GET /fw/*`, `GET /aka/*`, and root health. Verify the base URL used by Admin when generating public links.
 - [x] Add host tests for public forwarding, authorized management, and clean route registration. Run the suite and commit.
 
 **Acceptance gate.** One process serves forwarding and Admin, and the previous deployment is still runnable before traffic cutover.

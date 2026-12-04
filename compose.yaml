@@ -38,7 +38,6 @@ services:
       ForwardedHeaders__Enabled: "true"
       Authentication__Totp__Enabled: "true"
       Authentication__Totp__Issuer: Elf
-      ForwarderBaseUrl: ${ELF_FORWARDER_BASE_URL:-https://go.edi.wang}
     ports:
       - "127.0.0.1:${ELF_APP_PORT:-8080}:8080"
     healthcheck:
