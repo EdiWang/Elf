@@ -10,6 +10,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: elf-docker-${{ github.event_name == 'push' && github.ref == 'refs/heads/release' && 'publish' || github.run_id }}
+  cancel-in-progress: false
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -22,32 +26,45 @@ jobs:
           dotnet-version: 10.0.x
       - name: Test solution
         run: dotnet test src/Elf.slnx
+      - name: Test image cleanup
+        run: python3 -B -m unittest discover -s .github/scripts
 
   build:
     needs: test
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
+    env:
+      IMAGE: ${{ secrets.DOCKER_HUB_USERNAME || 'ediwang' }}/elf
+      PUBLISH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/release' }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
       - name: Log in to Docker Hub
-        if: github.event_name == 'push' && github.ref == 'refs/heads/release'
+        if: env.PUBLISH == 'true'
         uses: docker/login-action@v4
         with:
           username: ${{ secrets.DOCKER_HUB_USERNAME }}
           password: ${{ secrets.DOCKER_HUB_ACCESS_TOKEN }}
+      - name: Record previous latest digest
+        if: env.PUBLISH == 'true'
+        id: previous
+        env:
+          DOCKER_HUB_ACCESS_TOKEN: ${{ secrets.DOCKER_HUB_ACCESS_TOKEN }}
+        run: python3 .github/scripts/cleanup_image.py snapshot
       - name: Build application image
         id: docker_build
         uses: docker/build-push-action@v7
-        env:
-          IMAGE_NAMESPACE: ${{ secrets.DOCKER_HUB_USERNAME || 'ediwang' }}
         with:
           context: ./src
           file: ./src/Dockerfile
-          push: ${{ github.event_name == 'push' && github.ref == 'refs/heads/release' }}
-          tags: |
-            ${{ env.IMAGE_NAMESPACE }}/elf:latest
-            ${{ env.IMAGE_NAMESPACE }}/elf:${{ github.sha }}
-      - name: Image digest
-        if: github.event_name == 'push' && github.ref == 'refs/heads/release'
-        run: echo ${{ steps.docker_build.outputs.digest }}
+          push: ${{ env.PUBLISH }}
+          tags: ${{ env.IMAGE }}:latest
+      - name: Verify published image and remove superseded manifests
+        if: env.PUBLISH == 'true'
+        env:
+          DOCKER_HUB_ACCESS_TOKEN: ${{ secrets.DOCKER_HUB_ACCESS_TOKEN }}
+          PREVIOUS_DIGEST: ${{ steps.previous.outputs.digest }}
+          PUBLISHED_DIGEST: ${{ steps.docker_build.outputs.digest }}
+        run: |
+          docker pull --quiet "$IMAGE@$PUBLISHED_DIGEST"
+          python3 .github/scripts/cleanup_image.py cleanup
