@@ -27,58 +27,38 @@ public class LinkController(
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
-    public async Task<IActionResult> Create(LinkEditModel model)
-    {
-        var flag = await featureManager.IsEnabledAsync(nameof(FeatureFlags.AllowSelfRedirection));
-        var verifyResult = linkVerifier.Verify(model.OriginUrl, Url, Request, flag);
-        switch (verifyResult)
-        {
-            case LinkVerifyResult.InvalidFormat:
-                return BadRequest("Not a valid URL.");
-            case LinkVerifyResult.InvalidLocal:
-                return BadRequest("Can not use local URL.");
-            case LinkVerifyResult.InvalidSelfReference:
-                return BadRequest("Can not use url pointing to this site.");
-        }
-
-        try
-        {
-            await commandMediator.SendAsync(new CreateLinkCommand(model));
-        }
-        catch (ValidationException ex)
-        {
-            return BadRequest(ex.Message);
-        }
-        catch (DuplicateResourceException ex)
-        {
-            return Conflict(ex.Message);
-        }
-
-        return NoContent();
-    }
+    public Task<IActionResult> Create(LinkEditModel model) => SaveLinkAsync(model);
 
     [HttpPut("{id:int}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
-    public async Task<IActionResult> Edit(int id, LinkEditModel model)
+    public Task<IActionResult> Edit(int id, LinkEditModel model) => SaveLinkAsync(model, id);
+
+    private async Task<IActionResult> SaveLinkAsync(LinkEditModel model, int? id = null)
     {
-        var flag = await featureManager.IsEnabledAsync(nameof(FeatureFlags.AllowSelfRedirection));
-        var verifyResult = linkVerifier.Verify(model.OriginUrl, Url, Request, flag);
-        switch (verifyResult)
+        var allowSelf = await featureManager.IsEnabledAsync(nameof(FeatureFlags.AllowSelfRedirection));
+        switch (linkVerifier.Verify(model.OriginUrl, Url, Request, allowSelf))
         {
             case LinkVerifyResult.InvalidFormat:
-                return BadRequest("Invalid URL.");
+                return BadRequest(id.HasValue ? "Invalid URL." : "Not a valid URL.");
             case LinkVerifyResult.InvalidLocal:
                 return BadRequest("Can not use local URL.");
             case LinkVerifyResult.InvalidSelfReference:
-                return BadRequest("Can not use url from this site.");
+                return BadRequest(id.HasValue ? "Can not use url from this site." : "Can not use url pointing to this site.");
         }
 
-        string token;
         try
         {
-            token = await commandMediator.SendAsync(new EditLinkCommand(id, model));
+            if (id is int linkId)
+            {
+                var token = await commandMediator.SendAsync(new EditLinkCommand(linkId, model));
+                if (token is not null) cache.Remove(token);
+            }
+            else
+            {
+                await commandMediator.SendAsync(new CreateLinkCommand(model));
+            }
         }
         catch (ValidationException ex)
         {
@@ -89,7 +69,6 @@ public class LinkController(
             return Conflict(ex.Message);
         }
 
-        if (token is not null) cache.Remove(token);
         return NoContent();
     }
 
@@ -153,16 +132,14 @@ public class LinkController(
     }
 
     [HttpDelete("{id:int}")]
-    [ProducesResponseType<LinkEditModel>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Delete(int id)
     {
-        var link = await queryMediator.QueryAsync(new GetLinkQuery(id));
-        if (link is null) return NotFound();
+        var deleted = await commandMediator.SendAsync(new DeleteLinkCommand(id));
+        if (deleted is null) return NotFound();
 
-        await commandMediator.SendAsync(new DeleteLinkCommand(id));
-
-        cache.Remove(link.FwToken);
+        if (deleted.Token is not null) cache.Remove(deleted.Token);
         return Ok();
     }
 }

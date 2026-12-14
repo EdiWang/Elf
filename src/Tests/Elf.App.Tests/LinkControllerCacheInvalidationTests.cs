@@ -98,6 +98,27 @@ public class LinkControllerCacheInvalidationTests
         cache.Verify(c => c.Remove("abc12345"), Times.Once);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Delete_WithoutToken_DoesNotRemoveCacheEntry(bool exists)
+    {
+        var cache = new Mock<IMemoryCache>();
+        await using var services = CreateServiceProvider(out _);
+        if (exists)
+        {
+            var db = services.GetRequiredService<ElfDbContext>();
+            db.Link.Add(new LinkEntity { Id = 1 });
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        var result = await CreateController(cache.Object, services).Delete(1);
+
+        if (exists) Assert.IsType<OkResult>(result);
+        else Assert.IsType<NotFoundResult>(result);
+        cache.Verify(c => c.Remove(It.IsAny<object>()), Times.Never);
+    }
+
     private static ServiceProvider CreateServiceProvider(out string databaseName)
     {
         var inMemoryDatabaseName = Guid.NewGuid().ToString();
