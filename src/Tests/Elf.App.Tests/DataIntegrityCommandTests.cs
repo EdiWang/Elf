@@ -1,7 +1,7 @@
 using Elf.App.Features;
 using Elf.App.Models;
 using Elf.Data;
-using Elf.TokenGenerator;
+using Elf.Shared;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -17,7 +17,6 @@ public class DataIntegrityCommandTests
 
         var handler = new CreateLinkCommandHandler(
             dbContext,
-            new FixedTokenGenerator("def67890"),
             NullLogger<CreateLinkCommandHandler>.Instance);
 
         var command = new CreateLinkCommand(new LinkEditModel
@@ -106,7 +105,7 @@ public class DataIntegrityCommandTests
 
         var saves = 0;
         dbContext.SavingChanges += (_, _) => saves++;
-        var handler = new CreateLinkCommandHandler(dbContext, new FixedTokenGenerator("abc12345"),
+        var handler = new CreateLinkCommandHandler(dbContext,
             NullLogger<CreateLinkCommandHandler>.Instance);
         await handler.HandleAsync(new CreateLinkCommand(new LinkEditModel
         {
@@ -118,6 +117,7 @@ public class DataIntegrityCommandTests
         Assert.Equal(1, saves);
         dbContext.ChangeTracker.Clear();
         var link = await dbContext.Link.Include(l => l.Tags).SingleAsync(ct);
+        Assert.True(ShortGuidTokenGenerator.IsValidToken(link.FwToken));
         Assert.Equal("docs", link.AkaName);
         Assert.Equal(["blog", "docs"], link.Tags.Select(t => t.Name).Order());
         Assert.Equal(2, await dbContext.Tag.CountAsync(ct));
@@ -198,7 +198,6 @@ public class DataIntegrityCommandTests
         await using var dbContext = CreateDbContext();
         var handler = new CreateLinkCommandHandler(
             dbContext,
-            new FixedTokenGenerator("abc12345"),
             NullLogger<CreateLinkCommandHandler>.Instance);
 
         var command = new CreateLinkCommand(new LinkEditModel
@@ -278,16 +277,5 @@ public class DataIntegrityCommandTests
             .Options;
 
         return new ElfDbContext(options);
-    }
-
-    private sealed class FixedTokenGenerator(string token) : ITokenGenerator
-    {
-        public string GenerateToken() => token;
-
-        public bool TryParseToken(string input, out string parsedToken)
-        {
-            parsedToken = input;
-            return !string.IsNullOrWhiteSpace(input);
-        }
     }
 }

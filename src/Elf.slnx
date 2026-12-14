@@ -5,7 +5,6 @@
   <Folder Name="/Shared/">
     <Project Path="Elf.Data/Elf.Data.csproj" />
     <Project Path="Elf.Shared/Elf.Shared.csproj" />
-    <Project Path="Elf.TokenGenerator/Elf.TokenGenerator.csproj" />
   </Folder>
   <Folder Name="/Solution Items/">
     <File Path="../.github/workflows/docker-elf.yml" />
@@ -15,6 +14,5 @@
   <Folder Name="/Tests/">
     <Project Path="Tests/Elf.App.Tests/Elf.App.Tests.csproj" />
     <Project Path="Tests/Elf.Shared.Tests/Elf.Shared.Tests.csproj" />
-    <Project Path="Tests/Elf.TokenGenerator.Tests/Elf.TokenGenerator.Tests.csproj" />
   </Folder>
 </Solution>

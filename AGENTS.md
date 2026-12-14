@@ -2,7 +2,7 @@
 
 ## Project Overview
 - Elf is a .NET 10 link forward service used to provide stable redirect URLs for changing third-party URLs. It is similar to a URL shortener, but the main goal is long-lived static tokens and optional `aka` aliases, not maximum token compression.
-- `Elf.App` is the single ASP.NET Core Web application for management, tags, reports, and public redirects. Shared URL verification helpers live in `Elf.Shared`; token generation lives in `Elf.TokenGenerator`.
+- `Elf.App` is the single ASP.NET Core Web application for management, tags, reports, and public redirects. URL verification and token generation live in `Elf.Shared`.
 - Main user flows:
 	- `GET /fw/{token}` redirects by generated token.
 	- `GET /aka/{akaName}` resolves an alias to a token, then redirects.
@@ -11,10 +11,10 @@
 
 ## Solution Layout
 - `src/Elf.slnx` is the solution file.
-- `Elf.App` is the only Web application and runtime host. It serves the Razor Pages admin UI, management API controllers, and public forwarder routes. It uses EF Core with lazy-loading proxies, LiteBus command/query handlers, Fluent Web Components, Alpine.js modules, and Bootstrap Icons.
+- `Elf.App` is the only Web application and runtime host. It serves the Razor Pages admin UI, management API controllers, and public forwarder routes. It uses EF Core with explicit navigation loading and projections, LiteBus command/query handlers, Fluent Web Components, Alpine.js modules, and Bootstrap Icons.
 - `Elf.Shared` contains cross-project helpers such as `LinkVerifier`, `PingEndpoint`, URL validation, private IP detection, and feature flag names.
-- `Elf.TokenGenerator` contains the `ITokenGenerator` implementation. The current token format is exactly 8 characters from a lowercase GUID prefix.
-- `Elf.Shared.Tests` and `Elf.TokenGenerator.Tests` use xUnit v3, Moq, and coverlet.
+- `Elf.Shared/ShortGuidTokenGenerator.cs` generates and validates tokens. The current token format is exactly 8 characters from a lowercase GUID prefix.
+- `Elf.Shared.Tests` and `Elf.App.Tests` use xUnit v3, Moq, and coverlet.
 
 ## Architecture Guidelines
 - Keep the public redirect path efficient. Management and forwarder features share the `Elf.App` host, `ElfDbContext`, and process-local `IMemoryCache`; preserve the existing EF Core query behavior and cache invalidation. Elf supports one application instance only; do not deploy multiple instances.
@@ -66,6 +66,6 @@
 ## Testing And Validation
 - Run all tests from the repo root with `dotnet test src/Elf.slnx`.
 - For shared URL safety changes, add or update tests in `Elf.Shared.Tests/LinkVerifierTests.cs`.
-- For token generation changes, add or update tests in `Elf.TokenGenerator.Tests/ShortGuidTokenGeneratorTests.cs`.
+- For token generation changes, add or update tests in `Elf.Shared.Tests/ShortGuidTokenGeneratorTests.cs`.
 - When changing public API redirect behavior, verify token validation, disabled links, fallback redirect, cache invalidation, rate limiting, and tracking behavior.
 - When changing Admin UI behavior, verify the relevant Razor page, API controller action, Alpine.js module, Fluent component state, and browser accessibility behavior.

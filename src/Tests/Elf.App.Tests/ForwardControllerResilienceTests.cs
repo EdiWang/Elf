@@ -1,8 +1,7 @@
 using Elf.App.Controllers;
-using Elf.App.Services;
+using Elf.App.Features;
 using Elf.Data;
 using Elf.Shared;
-using Elf.TokenGenerator;
 using LiteBus.Messaging.Abstractions;
 using LiteBus.Queries.Abstractions;
 using Microsoft.AspNetCore.Http;
@@ -11,6 +10,7 @@ using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.FeatureManagement;
+using System.Threading.Channels;
 
 namespace Elf.App.Tests;
 
@@ -52,7 +52,7 @@ public class ForwardControllerResilienceTests
     [Fact]
     public async Task Forward_WhenTrackingIsEnabled_QueuesTrackingAndAddsResponseHeader()
     {
-        var queue = new RecordingBackgroundTaskQueue();
+        var queue = Channel.CreateBounded<LinkTrackingRequest>(1);
         var controller = CreateController(
             new LinkEntity
             {
@@ -70,13 +70,16 @@ public class ForwardControllerResilienceTests
 
         Assert.IsType<RedirectResult>(result);
         Assert.True(controller.Response.Headers.ContainsKey("X-Elf-Tracking-For"));
-        Assert.NotNull(queue.WorkItem);
+        Assert.True(queue.Reader.TryRead(out var request));
+        Assert.Equal(1, request.LinkId);
+        Assert.Equal("test-agent", request.UserAgent);
+        Assert.Equal(DateTimeKind.Utc, request.RequestTimeUtc.Kind);
     }
 
     [Fact]
     public async Task Forward_WhenTrackingIsDisabled_DoesNotQueueTracking()
     {
-        var queue = new RecordingBackgroundTaskQueue();
+        var queue = Channel.CreateBounded<LinkTrackingRequest>(1);
         var controller = CreateController(
             new LinkEntity
             {
@@ -94,7 +97,25 @@ public class ForwardControllerResilienceTests
 
         Assert.IsType<RedirectResult>(result);
         Assert.False(controller.Response.Headers.ContainsKey("X-Elf-Tracking-For"));
-        Assert.Null(queue.WorkItem);
+        Assert.False(queue.Reader.TryRead(out _));
+    }
+
+    [Fact]
+    public async Task Forward_WhenQueueIsFull_RedirectsWithoutReplacingPendingRequest()
+    {
+        var queue = Channel.CreateBounded<LinkTrackingRequest>(1);
+        var pending = new LinkTrackingRequest("192.0.2.1", "pending", 2, DateTime.UtcNow);
+        Assert.True(queue.Writer.TryWrite(pending));
+        var controller = CreateController(
+            new LinkEntity { Id = 1, OriginUrl = "https://example.com", IsEnabled = true },
+            new SequenceLinkVerifier(LinkVerifyResult.Valid),
+            new Dictionary<string, string>(), new DisabledFeatureManager(true), queue);
+
+        var result = await controller.Forward("abc12345").WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+
+        Assert.IsType<RedirectResult>(result);
+        Assert.True(queue.Reader.TryRead(out var remaining));
+        Assert.Same(pending, remaining);
     }
 
     [Fact]
@@ -152,7 +173,7 @@ public class ForwardControllerResilienceTests
         ILinkVerifier linkVerifier,
         IReadOnlyDictionary<string, string> configurationValues,
         IFeatureManager featureManager = null,
-        IBackgroundTaskQueue backgroundTaskQueue = null,
+        Channel<LinkTrackingRequest> queue = null,
         IMemoryCache cache = null)
     {
         var configuration = new ConfigurationBuilder()
@@ -162,12 +183,11 @@ public class ForwardControllerResilienceTests
         var controller = new ForwardController(
             NullLogger<ForwardController>.Instance,
             configuration,
-            new ShortGuidTokenGenerator(),
             cache ?? CreateCache(),
             linkVerifier,
             featureManager ?? new DisabledFeatureManager(),
             new StaticQueryMediator(link),
-            backgroundTaskQueue ?? new NoopBackgroundTaskQueue());
+            queue ?? Channel.CreateBounded<LinkTrackingRequest>(1));
 
         controller.ControllerContext = new ControllerContext
         {
@@ -222,27 +242,5 @@ public class ForwardControllerResilienceTests
         public Task<bool> IsEnabledAsync(string feature) => Task.FromResult(isEnabled);
 
         public Task<bool> IsEnabledAsync<TContext>(string feature, TContext context) => Task.FromResult(isEnabled);
-    }
-
-    private sealed class RecordingBackgroundTaskQueue : IBackgroundTaskQueue
-    {
-        public Func<IServiceProvider, CancellationToken, ValueTask> WorkItem { get; private set; }
-
-        public bool TryQueue(Func<IServiceProvider, CancellationToken, ValueTask> workItem)
-        {
-            WorkItem = workItem;
-            return true;
-        }
-
-        public ValueTask<Func<IServiceProvider, CancellationToken, ValueTask>> DequeueAsync(CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
-    }
-
-    private sealed class NoopBackgroundTaskQueue : IBackgroundTaskQueue
-    {
-        public bool TryQueue(Func<IServiceProvider, CancellationToken, ValueTask> workItem) => true;
-
-        public ValueTask<Func<IServiceProvider, CancellationToken, ValueTask>> DequeueAsync(CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
     }
 }

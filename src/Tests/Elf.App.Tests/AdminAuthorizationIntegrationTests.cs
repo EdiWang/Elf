@@ -471,6 +471,38 @@ public class AdminAuthorizationIntegrationTests
     }
 
     [Fact]
+    public async Task Forward_WhenCachedDestinationBecomesSelfReference_UsesFallback()
+    {
+        using var factory = CreateFactory();
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("Elf integration test");
+        var mediator = factory.Services.GetRequiredService<TestQueryMediator>();
+        const string target = "https://second.example/fw/abc12345";
+        mediator.Link = new LinkEntity { OriginUrl = target, FwToken = "abc12345", IsEnabled = true, TTL = 60 };
+
+        using var first = await client.GetAsync("https://first.example/fw/abc12345", TestContext.Current.CancellationToken);
+        Assert.Equal(target, first.Headers.Location?.ToString());
+
+        mediator.Link = new LinkEntity { OriginUrl = "https://uncached.example", IsEnabled = true };
+        using var second = await client.GetAsync(target, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Redirect, second.StatusCode);
+        Assert.Equal("https://fallback.example/not-found", second.Headers.Location?.ToString());
+    }
+
+    [Theory]
+    [InlineData("ABCDEF12")]
+    [InlineData("abc1234١")]
+    [InlineData("1234567")]
+    public async Task Forward_WhenTokenIsNotLowercaseAsciiHex_ReturnsBadRequest(string token)
+    {
+        using var factory = CreateFactory();
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("Elf integration test");
+        using var response = await client.GetAsync($"/fw/{token}", TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
     public async Task Forward_WhenLinkIsMissingOrDisabled_UsesConfiguredFallback()
     {
         using var factory = CreateFactory();

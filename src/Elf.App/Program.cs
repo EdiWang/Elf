@@ -1,10 +1,10 @@
 using Edi.AspNetCore.Utils;
 using Elf.App.Auth;
+using Elf.App.Features;
 using Elf.App.Services;
 using Elf.App.Setup;
 using Elf.Data;
 using Elf.Shared;
-using Elf.TokenGenerator;
 using LiteBus.Commands;
 using LiteBus.Extensions.Microsoft.DependencyInjection;
 using LiteBus.Messaging;
@@ -20,6 +20,7 @@ using System.Globalization;
 using System.IO.Compression;
 using System.Net;
 using System.Net.Sockets;
+using System.Threading.Channels;
 using System.Threading.RateLimiting;
 
 namespace Elf.App;
@@ -156,10 +157,13 @@ public class Program
 
         services.AddMemoryCache();
 
-        services.AddSingleton<ITokenGenerator, ShortGuidTokenGenerator>();
         services.AddScoped<ILinkVerifier, LinkVerifier>();
-        services.AddSingleton<IBackgroundTaskQueue, BackgroundTaskQueue>();
-        services.AddHostedService<QueuedBackgroundService>();
+        services.AddSingleton(Channel.CreateBounded<LinkTrackingRequest>(new BoundedChannelOptions(1024)
+        {
+            SingleReader = true,
+            FullMode = BoundedChannelFullMode.Wait
+        }));
+        services.AddHostedService<LinkTrackingBackgroundService>();
         services.AddHttpClient<IIPLocationService, IPLocationService>(client =>
             {
                 client.Timeout = TimeSpan.FromSeconds(3);
@@ -174,8 +178,6 @@ public class Program
         services.AddScoped<IStartUpInitializer, StartUpInitializer>();
         services.AddDbContext<ElfDbContext>(options =>
         {
-            options.UseLazyLoadingProxies();
-
             var connectionString = configuration.GetConnectionString("ElfDatabase");
             switch (databaseProvider)
             {

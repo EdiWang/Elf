@@ -13,7 +13,6 @@ WORKDIR /src
 COPY ["Elf.App/Elf.App.csproj", "Elf.App/"]
 COPY ["Elf.Data/Elf.Data.csproj", "Elf.Data/"]
 COPY ["Elf.Shared/Elf.Shared.csproj", "Elf.Shared/"]
-COPY ["Elf.TokenGenerator/Elf.TokenGenerator.csproj", "Elf.TokenGenerator/"]
 RUN dotnet restore "./Elf.App/Elf.App.csproj"
 COPY . .
 WORKDIR "/src/Elf.App"

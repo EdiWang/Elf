@@ -1,6 +1,6 @@
 using Elf.App.Models;
 using Elf.Data;
-using Elf.TokenGenerator;
+using Elf.Shared;
 using LiteBus.Commands.Abstractions;
 using Microsoft.EntityFrameworkCore;
 
@@ -10,7 +10,6 @@ public record CreateLinkCommand(LinkEditModel Payload) : ICommand;
 
 public class CreateLinkCommandHandler(
     ElfDbContext dbContext,
-    ITokenGenerator tokenGenerator,
     ILogger<CreateLinkCommandHandler> logger) : ICommandHandler<CreateLinkCommand>
 {
     public async Task HandleAsync(CreateLinkCommand request, CancellationToken ct)
@@ -22,9 +21,9 @@ public class CreateLinkCommandHandler(
 
         if (existingLink is not null)
         {
-            if (tokenGenerator.TryParseToken(existingLink.FwToken, out var validToken))
+            if (ShortGuidTokenGenerator.IsValidToken(existingLink.FwToken))
             {
-                logger.LogInformation("Link already exists for token '{Token}'", validToken);
+                logger.LogInformation("Link already exists for token '{Token}'", existingLink.FwToken);
                 return;
             }
 
@@ -44,7 +43,7 @@ public class CreateLinkCommandHandler(
     {
         for (var attempt = 0; attempt < 10; attempt++)
         {
-            var token = tokenGenerator.GenerateToken();
+            var token = ShortGuidTokenGenerator.GenerateToken();
             if (!await dbContext.Link.AnyAsync(p => p.FwToken == token, ct))
                 return token;
         }

@@ -1,12 +1,9 @@
 using Edi.AspNetCore.Utils;
 using Elf.App.Features;
 using Elf.App.Filters;
-using Elf.App.Services;
 using Elf.Data;
 using Elf.Shared;
 using Elf.Shared.Models;
-using Elf.TokenGenerator;
-using LiteBus.Commands.Abstractions;
 using LiteBus.Queries.Abstractions;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -14,6 +11,7 @@ using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Primitives;
 using Microsoft.FeatureManagement;
 using System.Text.Json;
+using System.Threading.Channels;
 
 namespace Elf.App.Controllers;
 
@@ -22,12 +20,11 @@ namespace Elf.App.Controllers;
 public class ForwardController(
         ILogger<ForwardController> logger,
         IConfiguration configuration,
-        ITokenGenerator tokenGenerator,
         IMemoryCache cache,
         ILinkVerifier linkVerifier,
         IFeatureManager featureManager,
         IQueryMediator queryMediator,
-        IBackgroundTaskQueue backgroundTaskQueue) : ControllerBase
+        Channel<LinkTrackingRequest> trackingQueue) : ControllerBase
 {
     private StringValues UserAgent => Request.Headers.UserAgent;
 
@@ -42,8 +39,7 @@ public class ForwardController(
         var token = await queryMediator.QueryAsync(new GetTokenByAkaNameQuery(akaName));
         if (token is null) return NotFound();
 
-        var ip = ClientIPHelper.GetClientIP(HttpContext) ?? "N/A";
-        return await PerformTokenRedirectionAsync(token, ip);
+        return await PerformTokenRedirectionAsync(token);
     }
 
     [AddElfHeader]
@@ -54,8 +50,7 @@ public class ForwardController(
         var validationResult = ValidateRequest(token);
         if (validationResult != null) return validationResult;
 
-        var ip = ClientIPHelper.GetClientIP(HttpContext) ?? "N/A";
-        return await PerformTokenRedirectionAsync(token, ip);
+        return await PerformTokenRedirectionAsync(token);
     }
 
     private BadRequestObjectResult ValidateRequest(string identifier)
@@ -69,29 +64,27 @@ public class ForwardController(
         return null;
     }
 
-    private async Task<IActionResult> PerformTokenRedirectionAsync(string token, string ip)
+    private async Task<IActionResult> PerformTokenRedirectionAsync(string token)
     {
-        if (!tokenGenerator.TryParseToken(token, out var validatedToken))
+        if (!ShortGuidTokenGenerator.IsValidToken(token))
         {
             return BadRequest("Invalid token format");
         }
 
-        var linkEntry = await GetOrCacheLinkAsync(token, validatedToken);
+        var linkEntry = await GetOrCacheLinkAsync(token);
         if (linkEntry is null)
         {
             return await HandleNotFoundLinkAsync();
         }
 
-        await TrackLinkRequestIfEnabledAsync(ip, linkEntry.Id);
+        await TrackLinkRequestIfEnabledAsync(linkEntry.Id);
         return Redirect(linkEntry.OriginUrl);
     }
 
-    private async Task<LinkEntity> GetOrCacheLinkAsync(string token, string validatedToken)
+    private async Task<LinkEntity> GetOrCacheLinkAsync(string token)
     {
-        var linkEntry = cache.Get<LinkEntity>(token);
-        if (linkEntry != null) return linkEntry;
-
-        var link = await queryMediator.QueryAsync(new GetLinkByTokenQuery(validatedToken));
+        var cached = cache.Get<LinkEntity>(token);
+        var link = cached ?? await queryMediator.QueryAsync(new GetLinkByTokenQuery(token));
         if (link is null) return null;
 
         if (!link.IsEnabled)
@@ -106,7 +99,7 @@ public class ForwardController(
         switch (verificationResult)
         {
             case LinkVerifyResult.Valid:
-                if (link.TTL is > 0)
+                if (cached is null && link.TTL is > 0)
                 {
                     cache.Set(token, link, TimeSpan.FromSeconds(link.TTL.Value));
                 }
@@ -151,43 +144,17 @@ public class ForwardController(
         return NotFound();
     }
 
-    private async Task TrackLinkRequestIfEnabledAsync(string ip, int linkId)
+    private async Task TrackLinkRequestIfEnabledAsync(int linkId)
     {
         if (!await featureManager.IsEnabledAsync(nameof(FeatureFlags.EnableTracking)))
         {
             return;
         }
 
+        var ip = ClientIPHelper.GetClientIP(HttpContext) ?? "N/A";
         Response.Headers.Append("X-Elf-Tracking-For", ip);
-        var userAgent = UserAgent.ToString();
-        var queued = backgroundTaskQueue.TryQueue(async (serviceProvider, ct) =>
-        {
-            var commandMediator = serviceProvider.GetRequiredService<ICommandMediator>();
-            var ipLocationService = serviceProvider.GetRequiredService<IIPLocationService>();
-
-            try
-            {
-                var location = await ipLocationService.GetLocationAsync(ip, userAgent, ct);
-                var request = new LinkTrackingRequest(ip, userAgent, linkId);
-                await commandMediator.SendAsync(new TrackSuccessRedirectionCommand(request, location), ct);
-            }
-            catch (Exception ex)
-            {
-                logger.LogWarning(ex, "Failed to track link request for IP: {IP}, LinkId: {LinkId}", ip, linkId);
-
-                try
-                {
-                    var request = new LinkTrackingRequest(ip, userAgent, linkId);
-                    await commandMediator.SendAsync(new TrackSuccessRedirectionCommand(request, null), ct);
-                }
-                catch (Exception fallbackEx)
-                {
-                    logger.LogError(fallbackEx, "Failed to track link request without location for IP: {IP}, LinkId: {LinkId}", ip, linkId);
-                }
-            }
-        });
-
-        if (!queued)
+        var request = new LinkTrackingRequest(ip, UserAgent.ToString(), linkId, DateTime.UtcNow);
+        if (!trackingQueue.Writer.TryWrite(request))
         {
             logger.LogWarning("Tracking queue is full. Dropped tracking request for IP: {IP}, LinkId: {LinkId}", ip, linkId);
         }
