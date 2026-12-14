@@ -23,12 +23,8 @@ public class LinkVerifier : ILinkVerifier
 
     public LinkVerifyResult Verify(string url, IUrlHelper urlHelper, HttpRequest currentRequest, bool allowSelfRedirection = false)
     {
-        if (string.IsNullOrWhiteSpace(url))
-        {
-            return LinkVerifyResult.InvalidFormat;
-        }
-
-        if (!url.IsValidUrl() || !Uri.TryCreate(url, UriKind.Absolute, out var uri))
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) ||
+            (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
         {
             return LinkVerifyResult.InvalidFormat;
         }

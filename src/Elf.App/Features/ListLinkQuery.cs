@@ -5,14 +5,14 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Elf.App.Features;
 
-public record ListLinkQuery(int Offset, int Take, string NoteKeyword = null) :
+public record ListLinkQuery(int Offset, int Take, string NoteKeyword = null, int[] TagIds = null) :
     IQuery<(List<LinkModel> Links, int TotalRows)>;
 
 public class ListLinkQueryHandler(ElfDbContext dbContext) : IQueryHandler<ListLinkQuery, (List<LinkModel> Links, int TotalRows)>
 {
     public async Task<(List<LinkModel> Links, int TotalRows)> HandleAsync(ListLinkQuery request, CancellationToken ct)
     {
-        var (offset, take, noteKeyword) = request;
+        var (offset, take, noteKeyword, tagIds) = request;
 
         var query = dbContext.Link.AsNoTracking();
 
@@ -23,8 +23,14 @@ public class ListLinkQueryHandler(ElfDbContext dbContext) : IQueryHandler<ListLi
                 (l.FwToken != null && l.FwToken.Contains(noteKeyword)));
         }
 
+        if (tagIds is not null)
+        {
+            if (tagIds.Length == 0) return ([], 0);
+            query = query.Where(l => l.Tags.Any(t => tagIds.Contains(t.Id)));
+        }
+
         var totalRows = await query.CountAsync(ct);
-        if (totalRows == 0) return (new List<LinkModel>(), 0);
+        if (totalRows == 0) return ([], 0);
 
         var data = await query
             .OrderByDescending(p => p.UpdateTimeUtc)

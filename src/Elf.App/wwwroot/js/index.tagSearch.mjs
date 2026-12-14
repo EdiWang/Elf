@@ -47,7 +47,3 @@ export function clearTagSearchSelection() {
         elements.tagFilter.value = '';
     }
 }
-
-export function hasActiveTagSearch() {
-    return state.searchMode === 'tags' && state.selectedTagIds && state.selectedTagIds.length > 0;
-}

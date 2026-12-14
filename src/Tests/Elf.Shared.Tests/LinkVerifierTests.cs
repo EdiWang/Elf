@@ -36,6 +36,8 @@ public class LinkVerifierTests
     [InlineData("not-a-url")]
     [InlineData("htp://invalid.com")]
     [InlineData("ftp://example.com")]
+    [InlineData("file:///C:/docs/index.html")]
+    [InlineData("//example.com/path")]
     [InlineData("mailto:test@example.com")]
     [InlineData("javascript:alert('xss')")]
     public void Verify_InvalidUrlFormat_ReturnsInvalidFormat(string url)
@@ -85,6 +87,7 @@ public class LinkVerifierTests
     [InlineData("http://[fd12:3456::1]/")]
     [InlineData("http://[ff02::1]/")]
     [InlineData("http://[::ffff:10.0.0.1]/")]
+    [InlineData("http://[::ffff:127.0.0.1]/")]
     public void Verify_LocalOrPrivateTarget_ReturnsInvalidLocal(string url)
     {
         // Arrange

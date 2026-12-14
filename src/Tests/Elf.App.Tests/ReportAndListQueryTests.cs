@@ -41,6 +41,23 @@ public class ReportAndListQueryTests
         Assert.Equal(2, result.Hits);
         var resultTag = Assert.Single(result.Tags);
         Assert.Equal("docs", resultTag.Name);
+
+        dbContext.Link.Add(new LinkEntity { Id = 2, FwToken = "def45678" });
+        await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var (filtered, count) = await handler.HandleAsync(
+            new ListLinkQuery(0, 10, TagIds: [99, tag.Id]), TestContext.Current.CancellationToken);
+
+        Assert.Equal(1, count);
+        var match = Assert.Single(filtered);
+        Assert.Equal(result.Id, match.Id);
+        Assert.Equal(result.Hits, match.Hits);
+        Assert.Equal("docs", Assert.Single(match.Tags).Name);
+
+        var (empty, emptyCount) = await handler.HandleAsync(
+            new ListLinkQuery(0, 10, TagIds: []), TestContext.Current.CancellationToken);
+        Assert.Empty(empty);
+        Assert.Equal(0, emptyCount);
     }
 
     [Fact]
@@ -83,17 +100,32 @@ public class ReportAndListQueryTests
         Assert.Equal(2, result.Sum(p => p.Count));
     }
 
-    [Fact]
-    public async Task GetLinkTrackingDateCountByLinkId_IncludesFullEndDateAndExcludesNextDay()
+    [Theory]
+    [InlineData(null, 3)]
+    [InlineData(1, 2)]
+    [InlineData(2, 1)]
+    [InlineData(3, 0)]
+    public async Task ReportQueries_FilterByLinkBeforeGrouping(int? linkId, int expectedCount)
     {
         await using var dbContext = CreateDbContext();
         await SeedDateRangeTrackingAsync(dbContext);
-        var handler = new GetLinkTrackingDateCountByLinkIdQueryHandler(dbContext);
+        var range = CreateSingleDayRange();
+        var ct = TestContext.Current.CancellationToken;
+        dbContext.Link.Add(new LinkEntity
+        {
+            Id = 2,
+            FwToken = "def45678",
+            LinkTrackings = [CreateTracking(4, 2, range.StartDateUtc)]
+        });
+        await dbContext.SaveChangesAsync(ct);
 
-        var result = await handler.HandleAsync(new GetLinkTrackingDateCountByLinkIdQuery(1, CreateSingleDayRange()), TestContext.Current.CancellationToken);
+        var days = await new GetLinkTrackingDateCountQueryHandler(dbContext)
+            .HandleAsync(new GetLinkTrackingDateCountQuery(range, linkId), ct);
+        var types = await new GetClientTypeCountsQueryHandler(dbContext)
+            .HandleAsync(new GetClientTypeCountsQuery(range, 5, linkId), ct);
 
-        var day = Assert.Single(result);
-        Assert.Equal(2, day.RequestCount);
+        Assert.Equal(expectedCount, days.Sum(day => day.RequestCount));
+        Assert.Equal(expectedCount, types.Sum(type => type.Count));
     }
 
     private static async Task SeedDateRangeTrackingAsync(ElfDbContext dbContext)

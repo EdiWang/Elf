@@ -7,6 +7,24 @@ namespace Elf.App.Tests;
 
 public class IPLocationServiceTests
 {
+    [Theory]
+    [InlineData(null)]
+    [InlineData("invalid")]
+    [InlineData("127.0.0.1")]
+    [InlineData("::1")]
+    [InlineData("::ffff:127.0.0.1")]
+    [InlineData("192.168.1.1")]
+    [InlineData("fd00::1")]
+    public async Task GetLocationAsync_SkipsInvalidAndPrivateAddresses(string ip)
+    {
+        var handler = new RecordingHandler();
+        using var client = new HttpClient(handler);
+        var service = new IPLocationService(client, NullLogger<IPLocationService>.Instance);
+
+        Assert.Null(await service.GetLocationAsync(ip, "agent", TestContext.Current.CancellationToken));
+        Assert.Empty(handler.UserAgents);
+    }
+
     [Fact]
     public async Task GetLocationAsync_UsesPerRequestUserAgentWithoutMutatingDefaultHeaders()
     {

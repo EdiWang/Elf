@@ -6,7 +6,7 @@ using UAParser;
 
 namespace Elf.App.Features;
 
-public record GetClientTypeCountsQuery(DateRangeRequest Request, int TopTypes) : IQuery<List<ClientTypeCount>>;
+public record GetClientTypeCountsQuery(DateRangeRequest Request, int TopTypes, int? LinkId = null) : IQuery<List<ClientTypeCount>>;
 
 public class GetClientTypeCountsQueryHandler(ElfDbContext dbContext) : IQueryHandler<GetClientTypeCountsQuery, List<ClientTypeCount>>
 {
@@ -24,40 +24,40 @@ public class GetClientTypeCountsQueryHandler(ElfDbContext dbContext) : IQueryHan
             return $"{c.OS.Family}-{c.UA.Family}";
         }
 
-        IQueryable<UserAgentCount> query = dbContext.LinkTracking
-                .AsNoTracking()
-                .Where(p =>
-                    p.RequestTimeUtc >= startDateUtc &&
-                    p.RequestTimeUtc < endDateUtc)
-                .GroupBy(p => p.UserAgent)
-                .Select(p => new UserAgentCount
-                {
-                    RequestCount = p.Count(),
-                    UserAgent = p.Key
-                })
-                .OrderByDescending(p => p.RequestCount);
+        var tracking = dbContext.LinkTracking
+            .AsNoTracking()
+            .Where(p =>
+                p.RequestTimeUtc >= startDateUtc &&
+                p.RequestTimeUtc < endDateUtc);
+
+        if (request.LinkId is int linkId)
+            tracking = tracking.Where(p => p.LinkId == linkId);
+
+        IQueryable<UserAgentCount> query = tracking
+            .GroupBy(p => p.UserAgent)
+            .Select(p => new UserAgentCount
+            {
+                RequestCount = p.Count(),
+                UserAgent = p.Key
+            })
+            .OrderByDescending(p => p.RequestCount);
 
         if (request.TopTypes > 0)
         {
             query = query.Take(Math.Max(request.TopTypes * 20, 100));
         }
 
-        var uac = await query.ToListAsync(ct);
+        var userAgents = await query.ToListAsync(ct);
+        var types = userAgents.GroupBy(d => GetClientTypeName(d.UserAgent))
+            .Select(g => new ClientTypeCount
+            {
+                ClientTypeName = g.Key,
+                Count = g.Sum(p => p.RequestCount)
+            });
 
-        if (uac.Any())
-        {
-            var q =
-                 uac.GroupBy(d => GetClientTypeName(d.UserAgent))
-                    .Select(g => new ClientTypeCount
-                    {
-                        ClientTypeName = g.Key,
-                        Count = g.Sum(gp => gp.RequestCount)
-                    });
+        if (request.TopTypes > 0)
+            types = types.OrderByDescending(p => p.Count).Take(request.TopTypes);
 
-            if (request.TopTypes > 0) q = q.OrderByDescending(p => p.Count).Take(request.TopTypes);
-            return q.ToList();
-        }
-
-        return new List<ClientTypeCount>();
+        return types.ToList();
     }
 }

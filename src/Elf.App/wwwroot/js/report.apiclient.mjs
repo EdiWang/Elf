@@ -76,13 +76,3 @@ export async function getTrackingCounts(dateRangeRequest, linkId = null) {
         return await reportClient.post('/tracking', dateRangeRequest, params, null);
     }, 'Failed to get tracking counts');
 }
-
-/**
- * Clear all tracking data
- * @returns {Promise<void>}
- */
-export async function clearTrackingData() {
-    return apiOperation(async () => {
-        return await reportClient.delete('/tracking/clear', 'Tracking data cleared successfully');
-    }, 'Failed to clear tracking data');
-}

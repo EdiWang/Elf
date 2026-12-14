@@ -48,31 +48,13 @@ public class ReportController(
     {
         var topTypes = int.Parse(configuration["TopClientTypes"]!);
 
-        if (linkId == null)
-        {
-            var types = await queryMediator.QueryAsync(new GetClientTypeCountsQuery(request, topTypes));
-            return Ok(types);
-        }
-        else
-        {
-            var types = await queryMediator.QueryAsync(new GetClientTypeCountsByLinkIdQuery(linkId.Value, request, topTypes));
-            return Ok(types);
-        }
+        return Ok(await queryMediator.QueryAsync(new GetClientTypeCountsQuery(request, topTypes, linkId)));
     }
 
     [HttpPost("tracking")]
     [ProducesResponseType<List<LinkTrackingDateCount>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> TrackingCount(DateRangeRequest request, [Range(1, int.MaxValue)] int? linkId = null)
     {
-        if (linkId == null)
-        {
-            var dateCounts = await queryMediator.QueryAsync(new GetLinkTrackingDateCountQuery(request));
-            return Ok(dateCounts);
-        }
-        else
-        {
-            var dateCountsByLink = await queryMediator.QueryAsync(new GetLinkTrackingDateCountByLinkIdQuery(linkId.Value, request));
-            return Ok(dateCountsByLink);
-        }
+        return Ok(await queryMediator.QueryAsync(new GetLinkTrackingDateCountQuery(request, linkId)));
     }
 }

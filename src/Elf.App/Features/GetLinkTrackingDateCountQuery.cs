@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Elf.App.Features;
 
-public record GetLinkTrackingDateCountQuery(DateRangeRequest Request) : IQuery<List<LinkTrackingDateCount>>;
+public record GetLinkTrackingDateCountQuery(DateRangeRequest Request, int? LinkId = null) : IQuery<List<LinkTrackingDateCount>>;
 
 public class GetLinkTrackingDateCountQueryHandler(ElfDbContext dbContext) :
         IQueryHandler<GetLinkTrackingDateCountQuery, List<LinkTrackingDateCount>>
@@ -15,11 +15,16 @@ public class GetLinkTrackingDateCountQueryHandler(ElfDbContext dbContext) :
         var startDateUtc = request.Request.StartDateInclusiveUtc;
         var endDateUtc = request.Request.EndDateExclusiveUtc;
 
-        var data = await dbContext.LinkTracking
+        var query = dbContext.LinkTracking
             .AsNoTracking()
             .Where(lt =>
                 lt.RequestTimeUtc >= startDateUtc &&
-                lt.RequestTimeUtc < endDateUtc)
+                lt.RequestTimeUtc < endDateUtc);
+
+        if (request.LinkId is int linkId)
+            query = query.Where(lt => lt.LinkId == linkId);
+
+        return await query
             .GroupBy(lt => lt.RequestTimeUtc.Date)
             .Select(g => new LinkTrackingDateCount
             {
@@ -28,7 +33,5 @@ public class GetLinkTrackingDateCountQueryHandler(ElfDbContext dbContext) :
             })
             .OrderBy(g => g.TrackingDateUtc)
             .ToListAsync(ct);
-
-        return data;
     }
 }

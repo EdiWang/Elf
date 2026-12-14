@@ -28,10 +28,7 @@ public class IPLocationService : IIPLocationService
 
     public async Task<IPLocation> GetLocationAsync(string ip, string userAgent, CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(ip) ||
-            !IPAddress.TryParse(ip, out var ipAddress) ||
-            IPAddress.IsLoopback(ipAddress) ||
-            Utils.IsPrivateIP(ip))
+        if (!IPAddress.TryParse(ip, out var ipAddress) || Utils.IsPrivateIP(ipAddress))
         {
             return null;
         }

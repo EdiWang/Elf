@@ -5,9 +5,6 @@ namespace Elf.Shared;
 
 public static class Utils
 {
-    public static bool IsPrivateIP(string ip) =>
-        IPAddress.TryParse(ip, out var ipAddress) && IsPrivateIP(ipAddress);
-
     public static bool IsPrivateIP(IPAddress ipAddress)
     {
         ArgumentNullException.ThrowIfNull(ipAddress);
@@ -42,26 +39,4 @@ public static class Utils
         bytes[0] == 0xff ||
         bytes[0] is 0xfc or 0xfd ||
         bytes[0] == 0xfe && bytes[1] is >= 0x80 and <= 0xbf;
-
-    public enum UrlScheme
-    {
-        Http,
-        Https,
-        All
-    }
-
-    public static bool IsValidUrl(this string url, UrlScheme urlScheme = UrlScheme.All)
-    {
-        var isValidUrl = Uri.TryCreate(url, UriKind.Absolute, out var uriResult);
-        if (!isValidUrl) return false;
-
-        isValidUrl &= urlScheme switch
-        {
-            UrlScheme.All => uriResult.Scheme == Uri.UriSchemeHttps || uriResult.Scheme == Uri.UriSchemeHttp,
-            UrlScheme.Https => uriResult.Scheme == Uri.UriSchemeHttps,
-            UrlScheme.Http => uriResult.Scheme == Uri.UriSchemeHttp,
-            _ => throw new ArgumentOutOfRangeException(nameof(urlScheme), urlScheme, null),
-        };
-        return isValidUrl;
-    }
 }

@@ -104,28 +104,24 @@ public class LinkController(
 
     [HttpGet("list")]
     [ProducesResponseType<PagedLinkResult>(StatusCodes.Status200OK)]
-    public async Task<IActionResult> List(
+    public Task<IActionResult> List(
         string term,
         [Range(1, int.MaxValue)] int take,
         [Range(0, int.MaxValue)] int offset)
     {
-        var (links, totalRows) = await queryMediator.QueryAsync(new ListLinkQuery(offset, take, term));
-
-        var result = new PagedLinkResult
-        {
-            Links = links,
-            TotalRows = totalRows,
-            PageSize = take
-        };
-
-        return Ok(result);
+        return ListAsync(new ListLinkQuery(offset, take, term));
     }
 
     [HttpPost("list/tags")]
     [ProducesResponseType<PagedLinkResult>(StatusCodes.Status200OK)]
-    public async Task<IActionResult> ListByTags(ListByTagsRequest request)
+    public Task<IActionResult> ListByTags(ListByTagsRequest request)
     {
-        var (links, totalRows) = await queryMediator.QueryAsync(new ListByTagsQuery(request));
+        return ListAsync(new ListLinkQuery(request.Offset, request.Take, TagIds: request.TagIds));
+    }
+
+    private async Task<IActionResult> ListAsync(ListLinkQuery request)
+    {
+        var (links, totalRows) = await queryMediator.QueryAsync(request);
 
         var result = new PagedLinkResult
         {
