@@ -1,53 +1,34 @@
-import { ApiClient, apiOperation, apiRequest, handleResponse } from './apiClient.base.mjs';
+import { apiRequest } from './apiClient.base.mjs';
 
-const linkClient = new ApiClient('api/link');
+const base = 'api/link';
 
-export async function createLink(linkData) {
-    return linkClient.post('/create', linkData, 'Link created successfully');
+export function createLink(data) {
+    return apiRequest(`${base}/create`, { method: 'POST', data, successMessage: 'Link created successfully' });
 }
 
-export async function editLink(id, linkData) {
-    return linkClient.put(`/${id}`, linkData, 'Link updated successfully');
+export function editLink(id, data) {
+    return apiRequest(`${base}/${id}`, { method: 'PUT', data, successMessage: 'Link updated successfully' });
 }
 
-export async function setLinkEnabled(id, isEnabled) {
-    return apiOperation(async () => {
-        const response = await apiRequest(`api/link/${id}/enable?isEnabled=${isEnabled}`, {
-            method: 'PUT'
-        });
-        
-        const action = isEnabled ? 'enabled' : 'disabled';
-        return await handleResponse(response, `Link ${action} successfully`);
-    }, 'Failed to set link enabled state');
+export function setLinkEnabled(id, isEnabled) {
+    return apiRequest(`${base}/${id}/enable`, {
+        method: 'PUT',
+        params: { isEnabled },
+        successMessage: `Link ${isEnabled ? 'enabled' : 'disabled'} successfully`
+    });
 }
 
-export async function getLinks(term = '', take = 10, offset = 0) {
-    return apiOperation(async () => {
-        const params = {
-            term: term || '',
-            take: take.toString(),
-            offset: offset.toString()
-        };
-        
-        const result = await linkClient.get('/list', params);
-        return result;
-    }, 'Failed to get links');
+export function getLinks({ term, tagIds, take, offset }) {
+    if (tagIds.length) {
+        return apiRequest(`${base}/list/tags`, { method: 'POST', data: { tagIds, take, offset } });
+    }
+    return apiRequest(`${base}/list`, { params: { term, take, offset } });
 }
 
-export async function getLinksByTags(request) {
-    return apiOperation(async () => {
-        const result = await linkClient.post('/list/tags', request);
-        return result;
-    }, 'Failed to get links by tags');
+export function getLink(id) {
+    return apiRequest(`${base}/${id}`);
 }
 
-export async function getLink(id) {
-    return apiOperation(async () => {
-        const result = await linkClient.get(`/${id}`);
-        return result;
-    }, 'Failed to get link');
-}
-
-export async function deleteLink(id) {
-    return linkClient.delete(`/${id}`, 'Link deleted successfully');
+export function deleteLink(id) {
+    return apiRequest(`${base}/${id}`, { method: 'DELETE', successMessage: 'Link deleted successfully' });
 }

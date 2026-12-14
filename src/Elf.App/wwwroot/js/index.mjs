@@ -1,286 +1,155 @@
 import { Alpine } from './alpine-init.mjs';
-import { elements } from './index.dom.mjs';
-import { state, updateState, resetPage } from './index.state.mjs';
-import { loadLinks, setupToolbarActionEventListeners } from './index.links.mjs';
-import { setupDeleteEventListeners } from './index.delete.mjs';
-import { setupLinkEditEventListeners } from './index.linkEdit.mjs';
-import { clearTagSearchSelection, loadLinksByTags } from './index.tagSearch.mjs';
+import { getLinks } from './links.apiclient.mjs';
 import { getTags } from './tags.apiclient.mjs';
+import { displayLinks, showQRCodeModal, copyLinkToClipboard } from './index.links.mjs';
+import { createPaginationItems } from './index.pagination.mjs';
+import { setupDeleteEventListeners, showDeleteModal } from './index.delete.mjs';
+import { setupLinkEditEventListeners, showLinkEditModal } from './index.linkEdit.mjs';
 import { warning } from './toastService.mjs';
-
-const TAG_FILTER_PLACEHOLDER = 'Select tags to filter...';
 
 Alpine.data('linksDashboard', () => ({
     isLoading: false,
-    isRefreshing: false,
-    showEmptyState: false,
+    loadFailed: false,
+    requestId: 0,
+    term: '',
+    tagIds: [],
     selectedTagFilterNames: [],
-    tagFilterPlaceholder: TAG_FILTER_PLACEHOLDER,
-    recordsInfo: '',
-    paginationItems: [],
+    selectedLink: null,
+    currentPage: 0,
+    pageSize: 10,
+    totalRows: 0,
 
     init() {
-        this.setupStateListeners();
-        this.setupEventListeners();
-        this.setupPageCommandListeners();
+        const reload = () => this.load();
+        setupDeleteEventListeners(reload);
+        setupLinkEditEventListeners(reload);
         void this.initializeTagFilter();
         void this.load();
     },
 
-    setupEventListeners() {
-        setupDeleteEventListeners();
-        setupLinkEditEventListeners();
-        setupToolbarActionEventListeners();
+    get recordsInfo() {
+        const offset = this.currentPage * this.pageSize;
+        const end = Math.min(offset + this.pageSize, this.totalRows);
+        return `Showing ${offset + 1}-${end} of ${this.totalRows} records`;
     },
 
-    setupStateListeners() {
-        document.addEventListener('elf.links.loading-changed', event => {
-            this.isLoading = Boolean(event.detail?.isLoading);
-            this.syncRefreshButtonState();
-        });
-
-        document.addEventListener('elf.links.empty-state-changed', event => {
-            this.showEmptyState = Boolean(event.detail?.showEmptyState);
-        });
-
-        document.addEventListener('elf.links.pagination-changed', event => {
-            this.recordsInfo = event.detail?.recordsInfo ?? '';
-            this.paginationItems = event.detail?.paginationItems ?? [];
-        });
+    get totalPages() {
+        return Math.ceil(this.totalRows / this.pageSize);
     },
 
-    setupPageCommandListeners() {
-        this.$refs.searchButton?.addEventListener('click', () => {
-            void this.search();
-        });
+    get paginationItems() {
+        return createPaginationItems(this.totalPages, this.currentPage);
+    },
 
-        this.$refs.clearButton?.addEventListener('click', () => {
-            void this.clearSearch();
-        });
+    async load(page = this.currentPage) {
+        const id = ++this.requestId;
+        this.isLoading = true;
+        this.loadFailed = false;
+        try {
+            const { links, totalRows } = await getLinks({
+                term: this.term, tagIds: this.tagIds, take: this.pageSize, offset: page * this.pageSize
+            });
+            if (id !== this.requestId) return;
 
-        this.$refs.refreshButton?.addEventListener('click', () => {
-            void this.refresh();
-        });
-
-        this.$refs.pageSize?.addEventListener('change', () => {
-            void this.changePageSize();
-        });
-
-        this.$refs.tagFilter?.addEventListener('change', () => {
-            this.syncSelectedTagFilterNames();
-        });
-
-        this.$refs.tagSearchButton?.addEventListener('click', () => {
-            void this.searchByTags();
-        });
-
-        this.$refs.clearTagFilterButton?.addEventListener('click', () => {
-            void this.clearTagFilter();
-        });
-
-        this.$refs.searchTerm?.addEventListener('keypress', event => {
-            if (event.key === 'Enter') {
-                void this.search();
+            // Deleting the last row on a page can move the last page back.
+            if (totalRows > 0 && page * this.pageSize >= totalRows) {
+                return this.load(Math.ceil(totalRows / this.pageSize) - 1);
             }
-        });
+
+            this.currentPage = totalRows ? page : 0;
+            this.totalRows = totalRows;
+            this.selectedLink = null;
+            displayLinks(links, link => { this.selectedLink = link; });
+        } catch (error) {
+            if (id !== this.requestId) return;
+            console.error('Error loading links:', error);
+            this.loadFailed = true;
+            this.selectedLink = null;
+            displayLinks([]);
+        } finally {
+            if (id === this.requestId) this.isLoading = false;
+        }
     },
 
-    get selectedTagFilterLabel() {
-        return this.selectedTagFilterNames.length > 0
-            ? this.selectedTagFilterNames.join(', ')
-            : this.tagFilterPlaceholder;
+    goToPage(page) {
+        const target = page === 'prev' ? this.currentPage - 1
+            : page === 'next' ? this.currentPage + 1 : Number(page);
+        if (target >= 0 && target < this.totalPages && target !== this.currentPage) {
+            return this.load(target);
+        }
     },
 
-    async load() {
-        await loadLinks();
+    changePageSize(value) {
+        const size = Number(value);
+        if (!Number.isInteger(size) || size < 1) return;
+        this.pageSize = size;
+        return this.load(0);
     },
 
     async initializeTagFilter() {
-        await this.loadTagFilterOptions();
-        this.syncSelectedTagFilterNames();
-    },
-
-    async loadTagFilterOptions() {
         try {
             const tags = await getTags();
-            this.renderTagFilterOptions(tags);
+            const options = tags.sort((a, b) => a.name.localeCompare(b.name)).map(tag => {
+                const option = document.createElement('fluent-option');
+                option.setAttribute('value', tag.id);
+                option.textContent = tag.name;
+                return option;
+            });
+            this.$refs.tagFilterListbox.replaceChildren(...options);
         } catch (error) {
-            console.error('Error initializing tag search dropdown:', error);
+            console.error('Error loading tags:', error);
         }
     },
 
-    renderTagFilterOptions(tags) {
-        const listbox = elements.tagFilterListbox;
-        if (!listbox) {
-            return;
-        }
-
-        listbox.replaceChildren();
-
-        const fragment = document.createDocumentFragment();
-        const orderedTags = [...tags].sort((left, right) => left.name.localeCompare(right.name));
-
-        for (const tag of orderedTags) {
-            const option = document.createElement('fluent-option');
-            option.setAttribute('value', tag.id.toString());
-            option.textContent = tag.name;
-            fragment.appendChild(option);
-        }
-
-        listbox.appendChild(fragment);
+    get selectedTagFilterLabel() {
+        return this.selectedTagFilterNames.join(', ') || 'Select tags to filter...';
     },
 
-    async search() {
-        updateState({
-            currentSearchTerm: this.$refs.searchTerm?.value.trim() ?? '',
-            selectedTagIds: [],
-            searchMode: 'text'
-        });
-
-        clearTagSearchSelection();
-        this.syncSelectedTagFilterNames();
-        resetPage();
-        await this.load();
+    syncTagNames() {
+        this.selectedTagFilterNames = Array.from(this.$refs.tagFilter.selectedOptions, option => option.textContent.trim());
     },
 
-    async clearSearch() {
-        if (this.$refs.searchTerm) {
-            this.$refs.searchTerm.value = '';
-        }
-
-        updateState({
-            currentSearchTerm: '',
-            selectedTagIds: [],
-            searchMode: 'text'
-        });
-
-        clearTagSearchSelection();
-        this.syncSelectedTagFilterNames();
-        resetPage();
-        await this.load();
+    search() {
+        this.term = this.$refs.searchTerm.value.trim();
+        return this.clearTagFilter();
     },
 
-    async searchByTags() {
-        const tagIds = this.getSelectedTagIds();
-        if (tagIds.length === 0) {
+    clearSearch() {
+        this.$refs.searchTerm.value = '';
+        return this.search();
+    },
+
+    searchByTags() {
+        const ids = Array.from(this.$refs.tagFilter.selectedOptions, option => Number(option.value));
+        if (!ids.length) {
             warning('Please select at least one tag to search.');
             return;
         }
+        this.$refs.searchTerm.value = '';
+        this.term = '';
+        this.tagIds = ids;
+        return this.load(0);
+    },
 
-        if (this.$refs.searchTerm) {
-            this.$refs.searchTerm.value = '';
+    clearTagFilter() {
+        const filter = this.$refs.tagFilter;
+        for (const option of filter.querySelectorAll('fluent-option')) {
+            option.selected = false;
+            if ('currentSelected' in option) option.currentSelected = false;
+            option.removeAttribute('selected');
         }
-
-        updateState({
-            selectedTagIds: tagIds,
-            searchMode: 'tags',
-            currentSearchTerm: ''
-        });
-
-        this.syncSelectedTagFilterNames();
-        resetPage();
-        await loadLinksByTags();
+        filter.value = '';
+        this.selectedTagFilterNames = [];
+        this.tagIds = [];
+        return this.load(0);
     },
 
-    async clearTagFilter() {
-        clearTagSearchSelection();
-        this.syncSelectedTagFilterNames();
-
-        updateState({
-            selectedTagIds: [],
-            searchMode: 'text'
-        });
-
-        resetPage();
-        await this.load();
+    viewReport(id) {
+        window.open(new URL(`Report?linkId=${id}`, document.baseURI).href, '_blank');
     },
 
-    async refresh() {
-        this.isRefreshing = true;
-        this.syncRefreshButtonState();
-
-        try {
-            await this.load();
-        } finally {
-            this.isRefreshing = false;
-            this.syncRefreshButtonState();
-        }
-    },
-
-    async changePageSize() {
-        const pageSizeValue = (this.$refs.pageSize?.value ?? '').toString();
-        const pageSize = Number.parseInt(pageSizeValue, 10);
-        if (Number.isNaN(pageSize)) {
-            return;
-        }
-
-        updateState({ pageSize });
-        resetPage();
-        await this.load();
-    },
-
-    async goToPage(page) {
-        if (page === 'prev') {
-            if (state.currentPage === 0) {
-                return;
-            }
-
-            updateState({ currentPage: state.currentPage - 1 });
-            await this.load();
-            return;
-        }
-
-        const totalPages = Math.ceil(state.totalRows / state.pageSize);
-        if (page === 'next') {
-            if (state.currentPage >= totalPages - 1) {
-                return;
-            }
-
-            updateState({ currentPage: state.currentPage + 1 });
-            await this.load();
-            return;
-        }
-
-        const pageNumber = Number.parseInt(page, 10);
-        if (Number.isNaN(pageNumber) || pageNumber === state.currentPage) {
-            return;
-        }
-
-        updateState({ currentPage: pageNumber });
-        await this.load();
-    },
-
-    syncRefreshButtonState() {
-        if (!elements.refreshBtn) {
-            return;
-        }
-
-        const disabled = this.isRefreshing || this.isLoading;
-        elements.refreshBtn.disabled = disabled;
-        elements.refreshBtn.toggleAttribute('disabled', disabled);
-    },
-
-    getSelectedTagOptions() {
-        if (!elements.tagFilter?.selectedOptions) {
-            return [];
-        }
-
-        return Array.from(elements.tagFilter.selectedOptions);
-    },
-
-    getSelectedTagIds() {
-        return this.getSelectedTagOptions()
-            .map(option => Number.parseInt(option.value || option.getAttribute('value') || '', 10))
-            .filter(tagId => !Number.isNaN(tagId));
-    },
-
-    getSelectedTagNames() {
-        return this.getSelectedTagOptions()
-            .map(option => option.textContent?.trim())
-            .filter(Boolean);
-    },
-
-    syncSelectedTagFilterNames() {
-        this.selectedTagFilterNames = this.getSelectedTagNames();
-    }
+    showQRCodeModal,
+    copyLinkToClipboard,
+    showLinkEditModal,
+    showDeleteModal
 }));

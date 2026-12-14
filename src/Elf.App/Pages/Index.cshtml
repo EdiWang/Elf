@@ -10,34 +10,34 @@
             <i class="bi bi-plus-lg" aria-hidden="true"></i>
             New
         </fluent-button>
-        <fluent-button id="refreshBtn" title="Refresh links" x-ref="refreshButton">
+        <fluent-button id="refreshBtn" title="Refresh links" x-bind:disabled="isLoading" x-on:click="load()">
             <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
         </fluent-button>
         <div class="toolbar-selection-actions" aria-label="Selected link actions">
-            <fluent-button id="reportActionBtn" title="View report" disabled>
+            <fluent-button id="reportActionBtn" title="View report" disabled x-bind:disabled="!selectedLink" x-on:click="selectedLink && viewReport(selectedLink.id)">
                 <i class="bi bi-graph-up-arrow" aria-hidden="true"></i>
             </fluent-button>
-            <fluent-button id="qrActionBtn" title="Show QR Code" disabled>
+            <fluent-button id="qrActionBtn" title="Show QR Code" disabled x-bind:disabled="!selectedLink" x-on:click="selectedLink && showQRCodeModal(selectedLink.fwToken)">
                 <i class="bi bi-qr-code" aria-hidden="true"></i>
             </fluent-button>
-            <fluent-button id="copyActionBtn" title="Copy link URL" disabled>
+            <fluent-button id="copyActionBtn" title="Copy link URL" disabled x-bind:disabled="!selectedLink" x-on:click="selectedLink && copyLinkToClipboard(selectedLink.fwToken)">
                 <i class="bi bi-clipboard" aria-hidden="true"></i>
             </fluent-button>
-            <fluent-button id="editActionBtn" title="Edit link" disabled>
+            <fluent-button id="editActionBtn" title="Edit link" disabled x-bind:disabled="!selectedLink" x-on:click="selectedLink && showLinkEditModal(selectedLink.id)">
                 <i class="bi bi-pencil-square" aria-hidden="true"></i>
             </fluent-button>
-            <fluent-button id="deleteActionBtn" class="danger-action" title="Delete link" disabled>
+            <fluent-button id="deleteActionBtn" class="danger-action" title="Delete link" disabled x-bind:disabled="!selectedLink" x-on:click="selectedLink && showDeleteModal(selectedLink)">
                 <i class="bi bi-trash" aria-hidden="true"></i>
             </fluent-button>
         </div>
     </div>
     <div class="command-filters">
         <div class="command-group search-group">
-            <fluent-text-input type="text" id="searchTerm" x-ref="searchTerm" placeholder="Search links by note or token..."></fluent-text-input>
-            <fluent-button type="button" id="searchBtn" title="Search" x-ref="searchButton">
+            <fluent-text-input type="text" id="searchTerm" x-ref="searchTerm" x-on:keydown.enter.prevent="search()" placeholder="Search links by note or token..."></fluent-text-input>
+            <fluent-button type="button" id="searchBtn" title="Search" x-on:click="search()">
                 <i class="bi bi-search" aria-hidden="true"></i>
             </fluent-button>
-            <fluent-button type="button" id="clearBtn" title="Clear search" x-ref="clearButton">
+            <fluent-button type="button" id="clearBtn" title="Clear search" x-on:click="clearSearch()">
                 <i class="bi bi-x-lg" aria-hidden="true"></i>
             </fluent-button>
         </div>
@@ -47,12 +47,13 @@
                 id="tagFilter"
                 class="tag-filter-dropdown"
                 x-ref="tagFilter"
+                x-on:change="syncTagNames()"
                 multiple
                 type="dropdown"
                 appearance="outline"
                 aria-labelledby="tagFilterLabel"
                 placeholder="Select tags to filter...">
-                <fluent-listbox id="tagFilterListbox" class="tag-filter-listbox" popover="manual" tabindex="-1"></fluent-listbox>
+                <fluent-listbox id="tagFilterListbox" x-ref="tagFilterListbox" class="tag-filter-listbox" popover="manual" tabindex="-1"></fluent-listbox>
                 <button
                     aria-controls="tagFilterListbox"
                     aria-haspopup="listbox"
@@ -61,17 +62,16 @@
                     role="combobox"
                     slot="control"
                     type="button"
-                    x-ref="tagFilterControl"
                     x-bind:class="{ 'is-placeholder': selectedTagFilterNames.length === 0 }"
                     x-bind:title="selectedTagFilterLabel"
                     x-text="selectedTagFilterLabel">
                     Select tags to filter...
                 </button>
             </fluent-dropdown>
-            <fluent-button type="button" id="tagSearchBtn" title="Search tags" x-ref="tagSearchButton">
+            <fluent-button type="button" id="tagSearchBtn" title="Search tags" x-on:click="searchByTags()">
                 <i class="bi bi-search" aria-hidden="true"></i>
             </fluent-button>
-            <fluent-button type="button" id="clearTagFilterBtn" title="Clear tag filter" x-ref="clearTagFilterButton">
+            <fluent-button type="button" id="clearTagFilterBtn" title="Clear tag filter" x-on:click="clearTagFilter()">
                 <i class="bi bi-x-lg" aria-hidden="true"></i>
             </fluent-button>
         </div>
@@ -83,7 +83,7 @@
     <span class="sr-only">Loading...</span>
 </div>
 
-<div id="linksContainer" class="fluent-table-surface links-table-surface">
+<div id="linksContainer" x-bind:aria-busy="isLoading" class="fluent-table-surface links-table-surface">
     <div class="fluent-table-scroll">
         <table class="fluent-data-table links-data-table" id="linksTable">
             <thead>
@@ -104,15 +104,17 @@
     </div>
 </div>
 
-<div id="noDataMessage" class="empty-state" x-show="showEmptyState" x-cloak>
+<div class="empty-state" role="alert" x-show="loadFailed" x-cloak>Unable to load links. Try refreshing.</div>
+
+<div id="noDataMessage" class="empty-state" x-show="!isLoading && !loadFailed && totalRows === 0" x-cloak>
     <h2>No links found</h2>
     <p>Try adjusting your search criteria or add a new link.</p>
 </div>
 
-<nav aria-label="Links pagination" id="paginationContainer" class="pagination-shell" x-show="!showEmptyState">
+<nav aria-label="Links pagination" id="paginationContainer" class="pagination-shell" x-show="!loadFailed && totalRows > 0" x-cloak>
     <div class="pagination-size">
         <label for="pageSize">Show</label>
-        <fluent-dropdown id="pageSize" class="page-size-dropdown" aria-label="Page size" value="10" x-ref="pageSize">
+        <fluent-dropdown id="pageSize" class="page-size-dropdown" aria-label="Page size" value="10" x-on:change="changePageSize($el.value)">
             <fluent-listbox>
                 <fluent-option value="10" selected>10</fluent-option>
                 <fluent-option value="25">25</fluent-option>
@@ -122,7 +124,7 @@
         </fluent-dropdown>
         <span id="recordsInfo" class="muted-text" x-text="recordsInfo"></span>
     </div>
-    <div class="pagination-actions" id="pagination" x-ref="pagination">
+    <div class="pagination-actions" id="pagination">
         <template x-for="item in paginationItems" x-bind:key="item.key">
             <span>
                 <template x-if="item.type === 'ellipsis'">

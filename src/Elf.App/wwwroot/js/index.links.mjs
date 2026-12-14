@@ -1,94 +1,18 @@
-import { getLinks, setLinkEnabled } from './links.apiclient.mjs';
-import { elements } from './index.dom.mjs';
-import { state, updateState, getOffset } from './index.state.mjs';
-import { updatePagination } from './index.pagination.mjs';
-import { showDeleteModal } from './index.delete.mjs';
-import { showLinkEditModal } from './index.linkEdit.mjs';
 import { escapeHtml } from './index.utils.mjs';
+import { setLinkEnabled } from './links.apiclient.mjs';
+import { elements } from './index.dom.mjs';
 import { success as showSuccessToast, error as showErrorToast } from './toastService.mjs';
 
-const TOOLBAR_ACTION_BUTTONS = [
-    'reportActionBtn',
-    'qrActionBtn',
-    'copyActionBtn',
-    'editActionBtn',
-    'deleteActionBtn'
-];
-
-const LINKS_LOADING_CHANGED_EVENT = 'elf.links.loading-changed';
-const LINKS_EMPTY_STATE_CHANGED_EVENT = 'elf.links.empty-state-changed';
-
-export function setupToolbarActionEventListeners() {
-    elements.reportActionBtn.addEventListener('click', handleReportAction);
-    elements.qrActionBtn.addEventListener('click', handleQrAction);
-    elements.copyActionBtn.addEventListener('click', () => {
-        void handleCopyAction();
-    });
-    elements.editActionBtn.addEventListener('click', () => {
-        void handleEditAction();
-    });
-    elements.deleteActionBtn.addEventListener('click', handleDeleteAction);
-
-    syncToolbarActionState();
-}
-
-export async function loadLinks() {
-    // Check if we should use tag search instead
-    if (state.searchMode === 'tags' && state.selectedTagIds && state.selectedTagIds.length > 0) {
-        const { loadLinksByTags } = await import('./index.tagSearch.mjs');
-        await loadLinksByTags();
-        return;
-    }
-    
-    try {
-        showLoading(true);
-        const response = await getLinks(state.currentSearchTerm, state.pageSize, getOffset());
-
-        displayLinks(response.links);
-        updatePagination(response.totalRows);
-        showNoData(response.links.length === 0);
-
-    } catch (error) {
-        console.error('Error loading links:', error);
-        showNoData(true);
-    } finally {
-        showLoading(false);
-    }
-}
-
-export function showLoading(show) {
-    document.dispatchEvent(new CustomEvent(LINKS_LOADING_CHANGED_EVENT, {
-        detail: {
-            isLoading: show
-        }
-    }));
-
-    elements.loadingSpinner.classList.toggle('d-none', !show);
-    elements.linksData.style.opacity = show ? '0.5' : '1';
-}
-
-export function showNoData(show) {
-    document.dispatchEvent(new CustomEvent(LINKS_EMPTY_STATE_CHANGED_EVENT, {
-        detail: {
-            showEmptyState: show
-        }
-    }));
-
-    elements.noDataMessage.classList.toggle('d-none', !show);
-    elements.paginationContainer.classList.toggle('d-none', show);
-}
-
-export function displayLinks(links) {
-    clearSelectedLink();
+export function displayLinks(links, onSelect) {
     elements.linksData.innerHTML = '';
 
     links.forEach(link => {
-        const linkRow = createLinkRow(link);
+        const linkRow = createLinkRow(link, onSelect);
         elements.linksData.appendChild(linkRow);
     });
 }
 
-function createLinkRow(link) {
+function createLinkRow(link, onSelect) {
     const row = document.createElement('tr');
     row.className = 'fluent-table-row link-table-row';
     row.setAttribute('data-link-id', link.id);
@@ -160,7 +84,8 @@ function createLinkRow(link) {
             return;
         }
 
-        selectLink(row, link);
+        selectLink(row);
+        onSelect(link);
     });
 
     row.addEventListener('keydown', function (e) {
@@ -173,7 +98,8 @@ function createLinkRow(link) {
         }
 
         e.preventDefault();
-        selectLink(row, link);
+        selectLink(row);
+        onSelect(link);
     });
 
     row.addEventListener('change', async function (e) {
@@ -193,7 +119,6 @@ function createLinkRow(link) {
                 console.error('Failed to update link status:', error);
                 // Revert the toggle state on failure
                 toggle.checked = !isEnabled;
-                showErrorToast('Failed to update link status');
             } finally {
                 toggle.disabled = false;
             }
@@ -211,7 +136,7 @@ function isInteractiveTarget(target) {
     return Boolean(target.closest('a, button, input, textarea, select, fluent-switch, fluent-button, [role="button"], [role="link"], [role="switch"]'));
 }
 
-function selectLink(row, link) {
+function selectLink(row) {
     const selectedRows = elements.linksData.querySelectorAll('.link-table-row.is-selected');
     for (const selectedRow of selectedRows) {
         selectedRow.classList.remove('is-selected');
@@ -220,79 +145,6 @@ function selectLink(row, link) {
 
     row.classList.add('is-selected');
     row.setAttribute('aria-selected', 'true');
-
-    updateState({
-        selectedLink: {
-            id: link.id,
-            fwToken: link.fwToken,
-            originUrl: link.originUrl,
-            akaName: link.akaName ?? null
-        }
-    });
-
-    syncToolbarActionState();
-}
-
-function clearSelectedLink() {
-    const selectedRows = elements.linksData.querySelectorAll('.link-table-row.is-selected');
-    for (const selectedRow of selectedRows) {
-        selectedRow.classList.remove('is-selected');
-        selectedRow.setAttribute('aria-selected', 'false');
-    }
-
-    updateState({ selectedLink: null });
-    syncToolbarActionState();
-}
-
-function syncToolbarActionState() {
-    const hasSelection = Boolean(state.selectedLink);
-
-    for (const buttonName of TOOLBAR_ACTION_BUTTONS) {
-        const button = elements[buttonName];
-        if (button) {
-            button.disabled = !hasSelection;
-        }
-    }
-}
-
-function handleReportAction() {
-    if (!state.selectedLink) {
-        return;
-    }
-
-    window.open(new URL(`Report?linkId=${state.selectedLink.id}`, document.baseURI).href, '_blank');
-}
-
-function handleQrAction() {
-    if (!state.selectedLink) {
-        return;
-    }
-
-    showQRCodeModal(state.selectedLink.fwToken);
-}
-
-async function handleCopyAction() {
-    if (!state.selectedLink) {
-        return;
-    }
-
-    await copyLinkToClipboard(state.selectedLink.fwToken);
-}
-
-async function handleEditAction() {
-    if (!state.selectedLink) {
-        return;
-    }
-
-    await showLinkEditModal(state.selectedLink.id);
-}
-
-function handleDeleteAction() {
-    if (!state.selectedLink) {
-        return;
-    }
-
-    showDeleteModal(state.selectedLink.id, state.selectedLink.fwToken, state.selectedLink.originUrl);
 }
 
 export function showQRCodeModal(fwToken) {
@@ -300,7 +152,7 @@ export function showQRCodeModal(fwToken) {
 
     elements.qrCodeUrl.textContent = url;
 
-    const qr = new QRious({
+    new QRious({
         element: elements.qrCodeCanvas,
         value: url,
         size: 256,
@@ -311,7 +163,7 @@ export function showQRCodeModal(fwToken) {
     elements.qrCodeModal.show();
 }
 
-async function copyLinkToClipboard(fwToken) {
+export async function copyLinkToClipboard(fwToken) {
     try {
         const url = getForwarderUrl(fwToken);
         await navigator.clipboard.writeText(url);

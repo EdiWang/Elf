@@ -1,15 +1,15 @@
-import { ApiClient } from './apiClient.base.mjs';
+import { apiRequest } from './apiClient.base.mjs';
 
-const accountClient = new ApiClient('api/account');
-
-export async function getAccount() {
-    return accountClient.get('');
+export function getAccount() {
+    return apiRequest('api/account');
 }
 
-export async function updateAccount(accountData) {
-    return accountClient.put('', accountData, 'Account updated successfully');
+export function updateAccount(data) {
+    return apiRequest('api/account', { method: 'PUT', data, successMessage: 'Account updated successfully' });
 }
 
-export async function resetAuthenticator(resetData) {
-    return accountClient.post('/reset-authenticator', resetData, 'Authenticator reset successfully');
+export function resetAuthenticator(data) {
+    return apiRequest('api/account/reset-authenticator', {
+        method: 'POST', data, successMessage: 'Authenticator reset successfully'
+    });
 }

@@ -1,78 +1,19 @@
-import { ApiClient, apiOperation } from './apiClient.base.mjs';
+import { apiRequest } from './apiClient.base.mjs';
 
-const reportClient = new ApiClient('api/report');
-
-/**
- * Get recent requests with pagination
- * @param {number} take - Number of records to take
- * @param {number} offset - Number of records to skip
- * @param {number|null} linkId - Optional link ID to filter by
- * @returns {Promise<Object>} PagedRequestTrack object
- */
-export async function getRequests(take = 10, offset = 0, linkId = null) {
-    return apiOperation(async () => {
-        const params = {
-            take: take.toString(),
-            offset: offset.toString()
-        };
-        
-        if (linkId !== null && linkId !== undefined) {
-            params.linkId = linkId.toString();
-        }
-        
-        return await reportClient.get('/requests', params);
-    }, 'Failed to get requests');
+export function getRequests(take = 10, offset = 0, linkId = null) {
+    const params = { take, offset };
+    if (linkId != null) params.linkId = linkId;
+    return apiRequest('api/report/requests', { params });
 }
 
-/**
- * Get most requested links for a date range
- * @param {Object} dateRangeRequest - Date range request object
- * @param {string} dateRangeRequest.startDateUtc - Start date in UTC
- * @param {string} dateRangeRequest.endDateUtc - End date in UTC
- * @returns {Promise<Array>} List of MostRequestedLinkCount objects
- */
-export async function getMostRequestedLinks(dateRangeRequest) {
-    return apiOperation(async () => {
-        return await reportClient.post('/requests/link', dateRangeRequest);
-    }, 'Failed to get most requested links');
+export function getMostRequestedLinks(data) {
+    return apiRequest('api/report/requests/link', { method: 'POST', data });
 }
 
-/**
- * Get client type counts for a date range
- * @param {Object} dateRangeRequest - Date range request object
- * @param {string} dateRangeRequest.startDateUtc - Start date in UTC
- * @param {string} dateRangeRequest.endDateUtc - End date in UTC
- * @param {number|null} linkId - Optional link ID to filter by specific link
- * @returns {Promise<Array>} List of ClientTypeCount objects
- */
-export async function getClientTypeCounts(dateRangeRequest, linkId = null) {
-    return apiOperation(async () => {
-        const params = {};
-        
-        if (linkId !== null && linkId !== undefined) {
-            params.linkId = linkId.toString();
-        }
-        
-        return await reportClient.post('/requests/clienttype', dateRangeRequest, params, null);
-    }, 'Failed to get client type counts');
+export function getClientTypeCounts(data, linkId = null) {
+    return apiRequest('api/report/requests/clienttype', { method: 'POST', data, params: linkId == null ? {} : { linkId } });
 }
 
-/**
- * Get link tracking date counts for a date range
- * @param {Object} dateRangeRequest - Date range request object
- * @param {string} dateRangeRequest.startDateUtc - Start date in UTC
- * @param {string} dateRangeRequest.endDateUtc - End date in UTC
- * @param {number|null} linkId - Optional link ID to filter by specific link
- * @returns {Promise<Array>} List of LinkTrackingDateCount objects
- */
-export async function getTrackingCounts(dateRangeRequest, linkId = null) {
-    return apiOperation(async () => {
-        const params = {};
-        
-        if (linkId !== null && linkId !== undefined) {
-            params.linkId = linkId.toString();
-        }
-        
-        return await reportClient.post('/tracking', dateRangeRequest, params, null);
-    }, 'Failed to get tracking counts');
+export function getTrackingCounts(data, linkId = null) {
+    return apiRequest('api/report/tracking', { method: 'POST', data, params: linkId == null ? {} : { linkId } });
 }

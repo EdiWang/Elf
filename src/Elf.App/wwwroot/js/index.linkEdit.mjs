@@ -1,27 +1,26 @@
 import { createLink, editLink, getLink } from './links.apiclient.mjs';
 import { getTags } from './tags.apiclient.mjs';
 import { elements } from './index.dom.mjs';
-import { state, updateState } from './index.state.mjs';
-import { loadLinks } from './index.links.mjs';
 
 const MAX_TAG_SUGGESTIONS = 8;
 
+let editingLinkId = null;
 let availableTagNames = [];
 let selectedTags = [];
 let tagSuggestions = [];
 let activeTagSuggestionIndex = -1;
 let draftTagName = '';
 
-export function setupLinkEditEventListeners() {
+export function setupLinkEditEventListeners(reload) {
     elements.addLinkBtn.addEventListener('click', () => {
         void showLinkEditModal();
     });
     elements.saveLinkBtn.addEventListener('click', () => {
-        void handleSaveLink();
+        void handleSaveLink(reload);
     });
     elements.linkEditForm.addEventListener('submit', (e) => {
         e.preventDefault();
-        void handleSaveLink();
+        void handleSaveLink(reload);
     });
 
     elements.tagInput.addEventListener('input', handleTagInput);
@@ -352,8 +351,8 @@ function handleTagInputKeyDown(event) {
 }
 
 export async function showLinkEditModal(linkId = null) {
-    clearForm({ resetEditingLinkId: false });
-    updateState({ editingLinkId: linkId });
+    clearForm();
+    editingLinkId = linkId;
 
     if (linkId) {
         elements.linkEditModalLabel.textContent = 'Edit Link';
@@ -390,7 +389,7 @@ async function loadLinkForEdit(linkId) {
     }
 }
 
-async function handleSaveLink() {
+async function handleSaveLink(reload) {
     if (!validateForm()) return;
 
     try {
@@ -399,14 +398,14 @@ async function handleSaveLink() {
 
         const formData = getFormData();
 
-        if (state.editingLinkId) {
-            await editLink(state.editingLinkId, formData);
+        if (editingLinkId) {
+            await editLink(editingLinkId, formData);
         } else {
             await createLink(formData);
         }
 
         elements.linkEditModal.hide();
-        await loadLinks();
+        await reload();
     } catch (error) {
         console.error('Error saving link:', error);
         showModalError(error.message || 'Failed to save link');
@@ -504,7 +503,7 @@ function showSaveSpinner(show) {
     elements.saveLinkBtn.disabled = show;
 }
 
-function clearForm({ resetEditingLinkId = true } = {}) {
+function clearForm() {
     elements.linkEditForm.reset();
     elements.originUrl.value = '';
     elements.note.value = '';
@@ -520,7 +519,5 @@ function clearForm({ resetEditingLinkId = true } = {}) {
     clearValidationErrors();
     hideModalError();
 
-    if (resetEditingLinkId) {
-        updateState({ editingLinkId: null });
-    }
+    editingLinkId = null;
 }

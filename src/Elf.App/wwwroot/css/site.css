@@ -743,12 +743,12 @@ main {
     margin-top: 4px;
 }
 
-.links-data-table {
+.fluent-data-table.links-data-table {
     min-width: 980px;
 }
 
-    .links-data-table th,
-    .links-data-table td {
+    .fluent-data-table.links-data-table th,
+    .fluent-data-table.links-data-table td {
         padding: 0 12px;
     }
 

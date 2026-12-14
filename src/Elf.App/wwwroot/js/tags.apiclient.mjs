@@ -1,19 +1,17 @@
-import { ApiClient } from './apiClient.base.mjs';
+import { apiRequest } from './apiClient.base.mjs';
 
-const tagClient = new ApiClient('api/tag');
-
-export async function getTags() {
-    return tagClient.get('/list');
+export function getTags() {
+    return apiRequest('api/tag/list');
 }
 
-export async function createTag(tagData) {
-    return tagClient.post('', tagData, 'Tag created successfully');
+export function createTag(data) {
+    return apiRequest('api/tag', { method: 'POST', data, successMessage: 'Tag created successfully' });
 }
 
-export async function updateTag(id, tagData) {
-    return tagClient.put(`/${id}`, tagData, 'Tag updated successfully');
+export function updateTag(id, data) {
+    return apiRequest(`api/tag/${id}`, { method: 'PUT', data, successMessage: 'Tag updated successfully' });
 }
 
-export async function deleteTag(id) {
-    return tagClient.delete(`/${id}`, 'Tag deleted successfully');
+export function deleteTag(id) {
+    return apiRequest(`api/tag/${id}`, { method: 'DELETE', successMessage: 'Tag deleted successfully' });
 }

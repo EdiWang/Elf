@@ -1,32 +1,14 @@
-import { state, updateState } from './index.state.mjs';
-
-const LINKS_PAGINATION_CHANGED_EVENT = 'elf.links.pagination-changed';
-
-export function updatePagination(totalRowsCount) {
-    updateState({ totalRows: totalRowsCount });
-    const totalPages = Math.ceil(state.totalRows / state.pageSize);
-    const startRecord = state.totalRows === 0 ? 0 : (state.currentPage * state.pageSize) + 1;
-    const endRecord = Math.min((state.currentPage + 1) * state.pageSize, state.totalRows);
-
-    document.dispatchEvent(new CustomEvent(LINKS_PAGINATION_CHANGED_EVENT, {
-        detail: {
-            recordsInfo: `Showing ${startRecord}-${endRecord} of ${state.totalRows} records`,
-            paginationItems: createPaginationItems(totalPages)
-        }
-    }));
-}
-
-function createPaginationItems(totalPages) {
+export function createPaginationItems(totalPages, currentPage) {
     if (totalPages <= 1) {
         return [];
     }
 
     const items = [
-        createPageButton('Previous', 'prev', state.currentPage === 0)
+        createPageButton('Previous', 'prev', currentPage === 0)
     ];
 
-    const startPage = Math.max(0, state.currentPage - 2);
-    const endPage = Math.min(totalPages - 1, state.currentPage + 2);
+    const startPage = Math.max(0, currentPage - 2);
+    const endPage = Math.min(totalPages - 1, currentPage + 2);
 
     if (startPage > 0) {
         items.push(createPageButton('1', '0'));
@@ -37,7 +19,7 @@ function createPaginationItems(totalPages) {
     }
 
     for (let i = startPage; i <= endPage; i++) {
-        items.push(createPageButton(String(i + 1), String(i), false, i === state.currentPage));
+        items.push(createPageButton(String(i + 1), String(i), false, i === currentPage));
     }
 
     if (endPage < totalPages - 1) {
@@ -48,7 +30,7 @@ function createPaginationItems(totalPages) {
         items.push(createPageButton(String(totalPages), String(totalPages - 1)));
     }
 
-    items.push(createPageButton('Next', 'next', state.currentPage === totalPages - 1));
+    items.push(createPageButton('Next', 'next', currentPage === totalPages - 1));
 
     return items;
 }
