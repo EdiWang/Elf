@@ -435,6 +435,66 @@ public class AdminAuthorizationIntegrationTests
     }
 
     [Fact]
+    public async Task ForwardAndAka_ShareLoopHistoryAcrossRequests()
+    {
+        using var factory = CreateFactory();
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            AllowAutoRedirect = false,
+            BaseAddress = new Uri("https://go.example.com")
+        });
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("Elf integration test");
+        var mediator = factory.Services.GetRequiredService<TestQueryMediator>();
+        mediator.Link = new LinkEntity
+        {
+            OriginUrl = "https://example.com/destination",
+            FwToken = "a1b2c3d4",
+            IsEnabled = true,
+            TTL = 60
+        };
+        mediator.AkaToken = "a1b2c3d4";
+        var ct = TestContext.Current.CancellationToken;
+
+        using var first = await client.GetAsync("/fw/a1b2c3d4", ct);
+        using var second = await client.GetAsync("/aka/good-name", ct);
+        using var third = await client.GetAsync("/fw/a1b2c3d4", ct);
+
+        Assert.Equal(HttpStatusCode.Redirect, first.StatusCode);
+        Assert.Equal(HttpStatusCode.Redirect, second.StatusCode);
+        Assert.Equal(HttpStatusCode.LoopDetected, third.StatusCode);
+        Assert.Null(third.Headers.Location);
+        Assert.True(third.Headers.CacheControl?.NoStore);
+        Assert.Contains("Redirect loop detected", await third.Content.ReadAsStringAsync(ct));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task FallbackRedirect_RespectsLoopDetectionSettings(bool enabled)
+    {
+        using var factory = CreateFactory(settings: new Dictionary<string, string>
+        {
+            ["FeatureManagement:EnableRedirectLoopDetection"] = enabled.ToString(),
+            ["RedirectLoopDetection:MaxTokenOccurrences"] = "1"
+        });
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            AllowAutoRedirect = false,
+            BaseAddress = new Uri("https://go.example.com")
+        });
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("Elf integration test");
+        var ct = TestContext.Current.CancellationToken;
+
+        using var first = await client.GetAsync("/fw/a1b2c3d4", ct);
+        using var second = await client.GetAsync("/fw/a1b2c3d4", ct);
+
+        Assert.Equal("https://fallback.example/not-found", first.Headers.Location?.ToString());
+        Assert.Equal(enabled, first.Headers.Contains("Set-Cookie"));
+        Assert.Equal(enabled ? HttpStatusCode.LoopDetected : HttpStatusCode.Redirect, second.StatusCode);
+        Assert.Equal(enabled ? null : first.Headers.Location, second.Headers.Location);
+    }
+
+    [Fact]
     public async Task ForwardAndAka_WhenLinkIsValid_RedirectWithoutCaching()
     {
         using var factory = CreateFactory();

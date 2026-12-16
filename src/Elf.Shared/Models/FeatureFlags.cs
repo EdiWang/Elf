@@ -3,5 +3,6 @@
 public enum FeatureFlags
 {
     AllowSelfRedirection,
-    EnableTracking
+    EnableTracking,
+    EnableRedirectLoopDetection
 }

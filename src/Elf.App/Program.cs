@@ -158,6 +158,12 @@ public class Program
         services.AddMemoryCache();
 
         services.AddScoped<ILinkVerifier, LinkVerifier>();
+        services.AddOptions<RedirectLoopOptions>()
+            .Bind(configuration.GetSection("RedirectLoopDetection"))
+            .Validate(o => o.WindowSeconds > 0 && o.MaxTokenOccurrences > 0 && o.MaxHops is > 0 and <= 10,
+                "Redirect loop limits must be positive and MaxHops cannot exceed 10.")
+            .ValidateOnStart();
+        services.AddSingleton<IRedirectLoopDetector, RedirectLoopDetector>();
         services.AddSingleton(Channel.CreateBounded<LinkTrackingRequest>(new BoundedChannelOptions(1024)
         {
             SingleReader = true,

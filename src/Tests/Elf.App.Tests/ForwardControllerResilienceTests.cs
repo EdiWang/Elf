@@ -1,5 +1,6 @@
 using Elf.App.Controllers;
 using Elf.App.Features;
+using Elf.App.Services;
 using Elf.Data;
 using Elf.Shared;
 using LiteBus.Messaging.Abstractions;
@@ -9,6 +10,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using Microsoft.FeatureManagement;
 using System.Threading.Channels;
 
@@ -101,6 +103,23 @@ public class ForwardControllerResilienceTests
     }
 
     [Fact]
+    public async Task Forward_WhenLoopDetected_DoesNotTrackOrRedirect()
+    {
+        var queue = Channel.CreateBounded<LinkTrackingRequest>(1);
+        var controller = CreateController(
+            new LinkEntity { Id = 1, OriginUrl = "https://example.com", IsEnabled = true },
+            new SequenceLinkVerifier(LinkVerifyResult.Valid),
+            new Dictionary<string, string>(), new DisabledFeatureManager(true), queue);
+        controller.Request.Headers.Cookie = "__Host-Elf-RC=abc12345.abc12345";
+
+        var result = Assert.IsType<ContentResult>(await controller.Forward("abc12345"));
+
+        Assert.Equal(StatusCodes.Status508LoopDetected, result.StatusCode);
+        Assert.False(controller.Response.Headers.ContainsKey("X-Elf-Tracking-For"));
+        Assert.False(queue.Reader.TryRead(out _));
+    }
+
+    [Fact]
     public async Task Forward_WhenQueueIsFull_RedirectsWithoutReplacingPendingRequest()
     {
         var queue = Channel.CreateBounded<LinkTrackingRequest>(1);
@@ -185,6 +204,7 @@ public class ForwardControllerResilienceTests
             configuration,
             cache ?? CreateCache(),
             linkVerifier,
+            new RedirectLoopDetector(Options.Create(new RedirectLoopOptions())),
             featureManager ?? new DisabledFeatureManager(),
             new StaticQueryMediator(link),
             queue ?? Channel.CreateBounded<LinkTrackingRequest>(1));

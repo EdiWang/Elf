@@ -1,6 +1,7 @@
 using Edi.AspNetCore.Utils;
 using Elf.App.Features;
 using Elf.App.Filters;
+using Elf.App.Services;
 using Elf.Data;
 using Elf.Shared;
 using Elf.Shared.Models;
@@ -22,6 +23,7 @@ public class ForwardController(
         IConfiguration configuration,
         IMemoryCache cache,
         ILinkVerifier linkVerifier,
+    IRedirectLoopDetector loopDetector,
         IFeatureManager featureManager,
         IQueryMediator queryMediator,
         Channel<LinkTrackingRequest> trackingQueue) : ControllerBase
@@ -74,11 +76,46 @@ public class ForwardController(
         var linkEntry = await GetOrCacheLinkAsync(token);
         if (linkEntry is null)
         {
-            return await HandleNotFoundLinkAsync();
+            return await HandleNotFoundLinkAsync(token);
         }
 
-        await TrackLinkRequestIfEnabledAsync(linkEntry.Id);
-        return Redirect(linkEntry.OriginUrl);
+        return await RedirectToVerifiedUrlAsync(token, linkEntry.OriginUrl, linkEntry.Id);
+    }
+
+    private async Task<IActionResult> RedirectToVerifiedUrlAsync(string token, string url, int? linkId = null)
+    {
+        if (await featureManager.IsEnabledAsync(nameof(FeatureFlags.EnableRedirectLoopDetection)) &&
+            !loopDetector.TryRecordHop(HttpContext, token))
+        {
+            logger.LogWarning("Redirect loop detected for token {Token}", token);
+            return new ContentResult
+            {
+                StatusCode = StatusCodes.Status508LoopDetected,
+                ContentType = "text/html; charset=utf-8",
+                Content = """
+                    <!doctype html>
+                    <html lang="en">
+                    <head>
+                        <meta charset="utf-8">
+                        <meta name="viewport" content="width=device-width, initial-scale=1">
+                        <title>Redirect loop detected | Elf</title>
+                    </head>
+                    <body>
+                        <main>
+                            <h1>Redirect loop detected</h1>
+                            <p>Elf stopped this redirect because the link appears to be looping.</p>
+                            <p>Please contact the link owner if the problem persists.</p>
+                        </main>
+                    </body>
+                    </html>
+                    """
+            };
+        }
+
+        if (linkId.HasValue)
+            await TrackLinkRequestIfEnabledAsync(linkId.Value);
+
+        return Redirect(url);
     }
 
     private async Task<LinkEntity> GetOrCacheLinkAsync(string token)
@@ -123,7 +160,7 @@ public class ForwardController(
         }
     }
 
-    private async Task<IActionResult> HandleNotFoundLinkAsync()
+    private async Task<IActionResult> HandleNotFoundLinkAsync(string token)
     {
         var defaultRedirectionUrl = configuration["DefaultRedirectionUrl"];
         if (string.IsNullOrWhiteSpace(defaultRedirectionUrl))
@@ -136,7 +173,7 @@ public class ForwardController(
 
         if (verificationResult == LinkVerifyResult.Valid)
         {
-            return Redirect(defaultRedirectionUrl);
+            return await RedirectToVerifiedUrlAsync(token, defaultRedirectionUrl);
         }
 
         logger.LogError("DefaultRedirectionUrl is invalid or blocked. Result: {VerificationResult}, Url: {DefaultRedirectionUrl}",
