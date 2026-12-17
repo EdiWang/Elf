@@ -16,7 +16,7 @@ https://www.somewebsite.com/a-very-long-and-complicated-link-that-can-also-chang
 
 will be translate to `https://yourdomain/fw/token` or `https://yourdomain/aka/name`
 
-![image](./docs/screenshot.png)
+![Elf link management, analytics, and link creation](./docs/screenshot.png)
 
 ## Development
 
