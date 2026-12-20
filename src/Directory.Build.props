@@ -1,8 +1,8 @@
 <Project>
   <PropertyGroup>
     <Authors>Edi Wang</Authors>
-    <AssemblyVersion>11.3.0.0</AssemblyVersion>
-    <FileVersion>11.3.0.0</FileVersion>
-    <Version>11.3.0</Version>
+    <AssemblyVersion>11.4.0.0</AssemblyVersion>
+    <FileVersion>11.4.0.0</FileVersion>
+    <Version>11.4.0</Version>
   </PropertyGroup>
 </Project>
