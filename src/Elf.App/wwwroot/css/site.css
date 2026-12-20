@@ -1054,58 +1054,6 @@ main {
     margin: 0;
 }
 
-.account-overview-grid {
-    display: grid;
-    grid-template-columns: minmax(360px, 1fr) minmax(360px, 1fr);
-    gap: 16px;
-    align-items: start;
-    margin-left: -16px;
-}
-
-.account-card {
-    display: grid;
-    gap: 16px;
-    height: 100%;
-    border-radius: 6px;
-    padding: 18px;
-}
-
-.account-card-header {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 16px;
-}
-
-.account-card-header h2 {
-    margin: 0 0 4px;
-}
-
-.account-title-stack {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    gap: 12px;
-    align-items: start;
-    min-width: 0;
-}
-
-.account-card-icon {
-    display: inline-grid;
-    width: 34px;
-    height: 34px;
-    place-items: center;
-    border: 1px solid #cfe4fa;
-    border-radius: 6px;
-    background: #edf5fd;
-    color: var(--accent);
-    font-size: 17px;
-}
-
-.account-card-header p,
-.account-authenticator-actions p {
-    margin: 0;
-}
-
 .account-summary-list {
     display: grid;
     gap: 0;
@@ -1144,6 +1092,112 @@ main {
         text-overflow: ellipsis;
         white-space: nowrap;
     }
+
+.account-settings {
+    max-width: 800px;
+    gap: 24px;
+}
+
+.account-settings h2 {
+    margin: 0 0 10px;
+    font-size: 16px;
+    font-weight: 600;
+}
+
+.account-settings .account-summary-row {
+    grid-template-columns: 30% minmax(0, 1fr) auto;
+    min-height: 60px;
+    padding: 10px 16px;
+}
+
+.account-settings dt {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    color: var(--text);
+    font-size: 14px;
+}
+
+.account-settings dt i {
+    font-size: 17px;
+    color: var(--text-muted);
+}
+
+.account-settings dd {
+    font-size: 14px;
+    font-weight: 400;
+    white-space: normal;
+    overflow: visible;
+    overflow-wrap: anywhere;
+}
+
+.account-settings small {
+    display: block;
+    margin-top: 3px;
+    color: var(--text-muted);
+    font-size: 13px;
+}
+
+.account-settings .account-inactive {
+    color: var(--text-muted);
+}
+
+.account-settings .account-active::before {
+    content: "";
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    margin-right: 7px;
+    border-radius: 50%;
+    background: #107c10;
+}
+
+.account-settings .account-pending {
+    grid-column: 2 / -1;
+    color: #895600;
+}
+
+.account-settings fluent-button {
+    min-width: 88px;
+}
+
+.account-editor {
+    width: min(360px, calc(100vw - 48px));
+}
+
+.account-editor p {
+    margin: 0;
+}
+
+.account-editor fluent-text-input {
+    width: 100%;
+}
+
+fluent-button.account-danger {
+    background: var(--danger);
+    color: white;
+}
+
+fluent-button.account-danger:hover {
+    background: #a00e1b;
+}
+
+@media (max-width: 920px) {
+    .account-settings .account-summary-row {
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 4px 12px;
+        padding: 12px;
+    }
+
+    .account-settings dd:first-of-type {
+        grid-column: 1;
+    }
+
+    .account-settings dd + dd {
+        grid-column: 2;
+        grid-row: 1 / 3;
+    }
+}
 
 .oidc-identity dd {
     white-space: normal;
@@ -1274,18 +1328,6 @@ main {
 
 .account-dialog-form fluent-text-input {
     width: 100%;
-}
-
-.dialog-intro {
-    max-width: 620px;
-    margin: 0 0 16px;
-    color: var(--text-muted);
-}
-
-.account-authenticator-actions {
-    display: grid;
-    gap: 12px;
-    justify-items: start;
 }
 
 .account-callout {
@@ -1470,14 +1512,6 @@ main {
         grid-template-columns: 1fr;
     }
 
-    .account-overview-grid {
-        grid-template-columns: 1fr;
-    }
-
-    .account-card-header {
-        align-items: flex-start;
-        flex-direction: column;
-    }
 }
 
 @media (min-width: 761px) {

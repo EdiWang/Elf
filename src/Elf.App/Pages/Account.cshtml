@@ -3,188 +3,134 @@
 @{
     ViewData["Title"] = "Account";
     ViewBag.XData = "accountManager";
+    var provider = Model.Provider;
+    var linked = provider?.IsBound == true;
+    var canReset = Model.TotpEnabled && Model.TotpConfigured;
 }
 
-<section class="account-sections" aria-labelledby="account-title">
-    <div class="account-header">
-        <div>
-            <h1 id="account-title">Account</h1>
-            <p class="muted-text">Manage the local administrator account and authenticator setup.</p>
-        </div>
-    </div>
-
-    <div class="account-overview-grid">
-        <fluent-card class="account-card account-profile-card">
-            <div class="account-card-header">
-                <div class="account-title-stack">
-                    <span class="account-card-icon" aria-hidden="true"><i class="bi bi-person-gear"></i></span>
-                    <div>
-                        <h2>Local administrator</h2>
-                        <p class="muted-text">Sign-in profile and password-protected changes.</p>
-                    </div>
-                </div>
+<section class="account-sections account-settings" aria-labelledby="account-title">
+    <header class="account-header"><h1 id="account-title">Account</h1></header>
+    <section aria-labelledby="local-title">
+        <h2 id="local-title">Local account</h2>
+        <dl class="account-summary-list">
+            <div class="account-summary-row">
+                <dt><i class="bi bi-person" aria-hidden="true"></i>Username</dt>
+                <dd x-ref="username">@Model.Username</dd>
+                <dd>
+                    <fluent-button type="button" aria-label="Edit username" x-on:click="openDialog('rename')">Edit</fluent-button>
+                </dd>
             </div>
-
-            <dl class="account-summary-list">
+            <div class="account-summary-row">
+                <dt><i class="bi bi-key" aria-hidden="true"></i>Password</dt>
+                <dd><span aria-hidden="true">••••••••</span><span class="sr-only">Configured</span></dd>
+                <dd>
+                    <fluent-button type="button" aria-label="Change password" x-on:click="openDialog('password')">Change</fluent-button>
+                </dd>
+            </div>
+            @if (Model.TotpEnabled)
+            {
                 <div class="account-summary-row">
-                    <dt>Username</dt>
-                    <dd x-text="profile.username || 'Loading...'"></dd>
+                    <dt><i class="bi bi-shield-check" aria-hidden="true"></i>Authenticator</dt>
+                    @if (canReset)
+                    {
+                        <dd class="account-active">Configured</dd>
+                        <dd>
+                            <fluent-button type="button" aria-label="Reset authenticator" x-on:click="openDialog('reset')">Reset</fluent-button>
+                        </dd>
+                    }
+                    else
+                    {
+                        <dd class="account-pending">Setup required
+                            <small>Set up your authenticator the next time you sign in with your password.</small>
+                        </dd>
+                    }
                 </div>
-                <div class="account-summary-row">
-                    <dt>Password</dt>
-                    <dd>Configured</dd>
-                </div>
-                <div class="account-summary-row">
-                    <dt>Authenticator</dt>
-                    <dd>
-                        <fluent-badge appearance="accent" x-text="totpStatus"></fluent-badge>
-                    </dd>
-                </div>
-            </dl>
+            }
+        </dl>
+    </section>
 
-            <div class="button-row">
-                <fluent-button x-ref="showCredentialsButton" appearance="primary" type="button">
-                    <i class="bi bi-pencil-square" aria-hidden="true"></i>
-                    Edit credentials
-                </fluent-button>
+    <section aria-labelledby="external-title">
+        <h2 id="external-title">External account</h2>
+        <dl class="account-summary-list">
+            <div class="account-summary-row">
+                <dt><i class="bi bi-box-arrow-in-right" aria-hidden="true"></i>Third-party sign-in</dt>
+                <dd class="@(linked ? "account-active" : "account-inactive")">
+                    @(provider is null ? "Not configured" : linked ? "Linked" : "Not linked")
+                    @if (provider is not null)
+                    {
+                        <small>
+                            @provider.DisplayName
+                            @if (linked && !string.IsNullOrWhiteSpace(provider.AccountLabel))
+                            {
+                                <text> · @provider.AccountLabel</text>
+                            }
+                        </small>
+                    }
+                </dd>
+                <dd>
+                    <form method="get" asp-page="/AccountOidc">
+                        <fluent-button type="submit">@(provider is null ? "Set up" : linked ? "Manage" : "Link account")</fluent-button>
+                    </form>
+                </dd>
             </div>
-        </fluent-card>
-
-        <fluent-card class="account-card account-authenticator-card">
-            <div class="account-card-header">
-                <div class="account-title-stack">
-                    <span class="account-card-icon" aria-hidden="true"><i class="bi bi-shield-lock"></i></span>
-                    <div>
-                        <h2>Authenticator</h2>
-                        <p class="muted-text">TOTP setup for the local administrator session.</p>
-                    </div>
-                </div>
-                <fluent-badge appearance="accent" x-text="totpStatus"></fluent-badge>
-            </div>
-
-            <div class="account-callout danger">
-                <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
-                <div>
-                    <strong>Reset requires a fresh TOTP setup.</strong>
-                    <p>Resetting the authenticator signs out the current session. The next successful password login must set up TOTP again.</p>
-                </div>
-            </div>
-
-            <div class="button-row">
-                <fluent-button x-ref="showResetAuthenticatorButton" type="button" class="danger-action">
-                    <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
-                    Reset authenticator
-                </fluent-button>
-            </div>
-        </fluent-card>
-        <fluent-card class="account-card">
-            <div class="account-card-header">
-                <div class="account-title-stack">
-                    <span class="account-card-icon" aria-hidden="true"><i class="bi bi-box-arrow-in-right" aria-hidden="true"></i></span>
-                    <div>
-                        <h2>Third-party sign-in</h2>
-                        <p class="muted-text">Configure an OpenID Connect provider and link an external account.</p>
-                    </div>
-                </div>
-            </div>
-            <form method="get" asp-page="/AccountOidc" class="button-row">
-                <fluent-button appearance="primary" type="submit">Manage third-party sign-in</fluent-button>
-            </form>
-        </fluent-card>
-    </div>
+        </dl>
+    </section>
 </section>
 
-<fluent-dialog x-ref="credentialsDialog" type="modal" aria-labelledby="credentialsDialogTitle">
-    <fluent-dialog-body>
-        <span slot="title" id="credentialsDialogTitle">Edit credentials</span>
-        <p class="dialog-intro">Change the sign-in name or set a new password after confirming the current password.</p>
-        <form x-ref="credentialsForm" class="account-form account-dialog-form" id="credentialsForm">
-            <div class="form-grid">
-                <div class="form-field">
-                    <fluent-text-input x-ref="username"
-                                       id="username"
-                                       name="username"
-                                       type="text"
-                                       minlength="2"
-                                       maxlength="64"
-                                       autocomplete="username"
-                                       required>Username</fluent-text-input>
-                    <div class="invalid-feedback" x-text="validation.username"></div>
-                </div>
-                <div class="form-field">
-                    <fluent-text-input x-ref="currentPassword"
-                                       id="currentPassword"
-                                       name="currentPassword"
-                                       type="password"
-                                       minlength="8"
-                                       maxlength="128"
-                                       autocomplete="current-password"
-                                       required>Current password</fluent-text-input>
-                    <div class="invalid-feedback" x-text="validation.currentPassword"></div>
-                </div>
-            </div>
+@foreach (var (action, title, submit) in new[] {
+    ("rename", "Edit username", "Save"),
+    ("password", "Change password", "Change password"),
+    ("reset", "Reset authenticator?", "Reset and sign out") })
+{
+    if (action == "reset" && !canReset) continue;
 
-            <div class="form-grid">
+    <fluent-dialog x-ref="@action" type="modal" aria-labelledby="@(action)Title" x-on:close="clearForm($el)">
+        <fluent-dialog-body>
+            <span slot="title" id="@(action)Title">@title</span>
+            <form class="account-form account-editor" method="post" novalidate x-on:submit.prevent="save()" x-on:keydown.enter.prevent="!$event.isComposing && save()">
+                @if (action == "reset")
+                {
+                    <p class="danger-text">
+                        <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+                        You will be signed out and must set up your authenticator again the next time you sign in with your password.
+                    </p>
+                }
+                @if (action == "rename")
+                {
+                    <div class="form-field">
+                        <fluent-text-input name="username" minlength="2" maxlength="64" autocomplete="username" required
+                                           x-on:input="unchanged = $el.value.trim() === $refs.username.textContent">Username</fluent-text-input>
+                        <div class="invalid-feedback" role="alert"></div>
+                    </div>
+                }
                 <div class="form-field">
-                    <fluent-text-input x-ref="newPassword"
-                                       id="newPassword"
-                                       name="newPassword"
-                                       type="password"
-                                       minlength="8"
-                                       maxlength="128"
-                                       autocomplete="new-password">New password</fluent-text-input>
-                    <div class="form-help">Leave blank to keep the current password.</div>
-                    <div class="invalid-feedback" x-text="validation.newPassword"></div>
+                    <fluent-text-input name="currentPassword" type="password" minlength="8" maxlength="128"
+                                       autocomplete="current-password" required>Current password</fluent-text-input>
+                    <div class="invalid-feedback" role="alert"></div>
                 </div>
-                <div class="form-field">
-                    <fluent-text-input x-ref="confirmPassword"
-                                       id="confirmPassword"
-                                       name="confirmPassword"
-                                       type="password"
-                                       minlength="8"
-                                       maxlength="128"
-                                       autocomplete="new-password">Confirm new password</fluent-text-input>
-                    <div class="invalid-feedback" x-text="validation.confirmPassword"></div>
-                </div>
-            </div>
-        </form>
-        <fluent-button slot="action" appearance="secondary" type="button" data-dialog-close>Cancel</fluent-button>
-        <fluent-button x-ref="saveCredentialsButton" slot="action" appearance="primary" type="button">
-            <span x-show="isSaving"><fluent-progress-ring class="inline-progress" aria-hidden="true"></fluent-progress-ring></span>
-            <i x-show="!isSaving" class="bi bi-check-lg" aria-hidden="true"></i>
-            <span x-text="isSaving ? 'Saving...' : 'Save changes'"></span>
-        </fluent-button>
-    </fluent-dialog-body>
-</fluent-dialog>
-
-<fluent-dialog x-ref="resetAuthenticatorDialog" type="modal" aria-labelledby="resetAuthenticatorTitle">
-    <fluent-dialog-body>
-        <span slot="title" id="resetAuthenticatorTitle">Reset authenticator</span>
-        <p class="danger-text">
-            <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
-            This signs you out and requires TOTP setup on the next login.
-        </p>
-        <form x-ref="resetAuthenticatorForm" id="resetAuthenticatorForm">
-            <div class="form-field">
-                <fluent-text-input x-ref="resetCurrentPassword"
-                                   id="resetCurrentPassword"
-                                   name="resetCurrentPassword"
-                                   type="password"
-                                   minlength="8"
-                                   maxlength="128"
-                                   autocomplete="current-password"
-                                   required>Current password</fluent-text-input>
-                <div class="invalid-feedback" x-text="validation.resetCurrentPassword"></div>
-            </div>
-        </form>
-        <fluent-button slot="action" appearance="secondary" type="button" data-dialog-close>Cancel</fluent-button>
-        <fluent-button x-ref="confirmResetAuthenticatorButton" slot="action" appearance="primary" type="button" id="confirmResetAuthenticatorButton">
-            <span x-show="isResetting"><fluent-progress-ring class="inline-progress" aria-hidden="true"></fluent-progress-ring></span>
-            <i x-show="!isResetting" class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
-            <span x-text="isResetting ? 'Resetting...' : 'Reset'"></span>
-        </fluent-button>
-    </fluent-dialog-body>
-</fluent-dialog>
+                @if (action == "password")
+                {
+                    <div class="form-field">
+                        <fluent-text-input name="newPassword" type="password" minlength="8" maxlength="128"
+                                           autocomplete="new-password" required>New password</fluent-text-input>
+                        <div class="invalid-feedback" role="alert"></div>
+                    </div>
+                    <div class="form-field">
+                        <fluent-text-input name="confirmPassword" type="password" minlength="8" maxlength="128"
+                                           autocomplete="new-password" required>Confirm new password</fluent-text-input>
+                        <div class="invalid-feedback" role="alert"></div>
+                    </div>
+                }
+            </form>
+            <fluent-button slot="action" type="button" data-dialog-close x-bind:disabled="busy">Cancel</fluent-button>
+            <fluent-button slot="action" type="button" appearance="primary" class="@(action == "reset" ? "account-danger" : "")"
+                           x-bind:disabled="busy || unchanged" x-on:click="save()">
+                <span x-show="busy"><fluent-progress-ring class="inline-progress" aria-hidden="true"></fluent-progress-ring></span>
+                @submit
+            </fluent-button>
+        </fluent-dialog-body>
+    </fluent-dialog>
+}
 
 @section scripts {
     <script type="module" src="~/js/account.mjs" asp-append-version="true"></script>

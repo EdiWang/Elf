@@ -123,6 +123,47 @@ public class OidcBindingIntegrationTests
     }
 
     [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task Account_OnlyOffersResetForEnabledConfiguredAuthenticator(bool enabled, bool configured)
+    {
+        await using var fixture = await Fixture.CreateAsync(configured, enabled);
+        using var client = fixture.CreateClient();
+        var page = await client.GetStringAsync("/Account", Ct);
+
+        Assert.Equal(enabled, page.Contains(">Authenticator</dt>"));
+        Assert.Equal(enabled && configured, page.Contains("Reset and sign out"));
+        Assert.Equal(enabled && !configured, page.Contains("Setup required"));
+        Assert.Contains("Edit username", page);
+        Assert.Contains("Change password", page);
+    }
+
+    [Fact]
+    public async Task Account_ShowsExternalSignInStatusAndBoundIdentity()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        using var client = fixture.CreateClient();
+        var page = await client.GetStringAsync("/Account", Ct);
+        Assert.Contains("Not configured", page);
+        Assert.Contains(">Set up</fluent-button>", page);
+
+        await fixture.ConfigureAsync();
+        page = await client.GetStringAsync("/Account", Ct);
+        Assert.Contains("Not linked", page);
+        Assert.Contains(">Link account</fluent-button>", page);
+
+        await fixture.BindAsync();
+        page = await client.GetStringAsync("/Account", Ct);
+        Assert.Contains("Linked", page);
+        Assert.Contains("Test provider", page);
+        Assert.Contains("Display only", page);
+        Assert.Contains(">Manage</fluent-button>", page);
+        Assert.DoesNotContain(ClientSecret, page);
+    }
+
+    [Theory]
     [InlineData("Unbind", "oidc-unbind-dialog", "Unbind account", false)]
     [InlineData("Unbind", "oidc-unbind-dialog", "Unbind account", true)]
     [InlineData("Delete", "oidc-delete-dialog", "Delete provider", false)]
@@ -583,11 +624,11 @@ public class OidcBindingIntegrationTests
     {
         public TestClock Clock { get; } = factory.Services.GetRequiredService<TestClock>();
 
-        public static async Task<Fixture> CreateAsync(bool totpConfigured = true)
+        public static async Task<Fixture> CreateAsync(bool totpConfigured = true, bool totpEnabled = true)
         {
             var provider = new SyntheticProvider();
             var factory = AdminAuthorizationIntegrationTests.CreateFactory(
-                settings: new Dictionary<string, string> { ["Authentication:Totp:Enabled"] = "true" },
+                settings: new Dictionary<string, string> { ["Authentication:Totp:Enabled"] = totpEnabled.ToString() },
                 configureTestServices: services =>
                 {
                     services.AddSingleton<TestClock>();

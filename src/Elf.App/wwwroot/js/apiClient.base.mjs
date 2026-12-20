@@ -1,6 +1,6 @@
 import { success, error } from './toastService.mjs';
 
-export async function apiRequest(url, { method = 'GET', params, data, successMessage } = {}) {
+export async function apiRequest(url, { method = 'GET', params, data, successMessage, showError = true } = {}) {
     const query = new URLSearchParams(params);
     if (query.size) url += `?${query}`;
 
@@ -15,7 +15,7 @@ export async function apiRequest(url, { method = 'GET', params, data, successMes
     const response = await fetch(url, { method, headers, body: JSON.stringify(data) });
     if (!response.ok) {
         const message = await response.text() || `Error ${response.status}: ${response.statusText}`;
-        error(message);
+        if (showError) error(message);
         throw new Error(message);
     }
 
