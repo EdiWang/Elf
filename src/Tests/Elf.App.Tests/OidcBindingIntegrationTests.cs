@@ -24,12 +24,12 @@ namespace Elf.App.Tests;
 
 public class OidcBindingIntegrationTests
 {
-    private const string Management = "/admin/Account/Oidc";
+    private const string Management = "/Account/Oidc";
     private const string EditProvider = Management + "?editProvider=true";
-    private const string SignIn = "/admin/auth/signin";
+    private const string SignIn = "/auth/signin";
     private const string OidcChallenge = SignIn + "?handler=Oidc";
     private const string SignInFailure = SignIn + "?oidcFailed=True";
-    private const string IdentityEndpoint = "/admin/auth/me";
+    private const string IdentityEndpoint = "/auth/me";
     private const string Origin = "https://elf.example";
     private const string Authority = "https://provider.example";
     private const string ClientId = "elf-test";
@@ -43,7 +43,7 @@ public class OidcBindingIntegrationTests
         await using var fixture = await Fixture.CreateAsync();
         using var client = fixture.CreateClient();
         var initial = await client.GetStringAsync(Management, Ct);
-        Assert.Contains("https://elf.example/admin/signin-oidc", initial);
+        Assert.Contains("https://elf.example/signin-oidc", initial);
         Assert.Contains("Unconfigured", initial);
         Assert.Contains("""aria-current="step">Configure provider""", initial);
         Assert.DoesNotContain("handler=Bind", initial);
@@ -271,7 +271,7 @@ public class OidcBindingIntegrationTests
             Assert.Equal(HttpStatusCode.Redirect, (await fixture.SaveAsync(other, inProgress, "rotated-secret")).StatusCode);
         }
         if (fault == "sign-out")
-            Assert.Equal(HttpStatusCode.Redirect, (await client.GetAsync("/admin/auth/signout", Ct)).StatusCode);
+            Assert.Equal(HttpStatusCode.Redirect, (await client.GetAsync("/auth/signout", Ct)).StatusCode);
         if (fault == "expired") fixture.Clock.Advance(TimeSpan.FromMinutes(11));
         var callbackClient = fault == "other-session" ? other : client;
         var callback = await callbackClient.GetAsync(callbackUrl, Ct);
@@ -392,10 +392,10 @@ public class OidcBindingIntegrationTests
 
         var firstCallback = await fixture.StartSignInAsync(client);
         var first = await client.GetAsync(firstCallback, Ct);
-        Assert.Contains(first.Headers.Location?.OriginalString, new[] { "/admin", "/admin/" });
+        Assert.Equal("/", first.Headers.Location?.OriginalString);
         Assert.Equal("admin", await ReadUsernameAsync(client));
-        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/auth/me", Ct)).StatusCode);
-        await client.GetAsync("/admin/auth/signout", Ct);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/admin/auth/me", Ct)).StatusCode);
+        await client.GetAsync("/auth/signout", Ct);
         await AssertSignedOutAsync(client);
         Assert.Equal(SignInFailure, (await client.GetAsync(firstCallback, Ct)).Headers.Location?.OriginalString);
         await AssertSignedOutAsync(client);
@@ -453,8 +453,8 @@ public class OidcBindingIntegrationTests
         await external.GetAsync(await fixture.StartSignInAsync(external), Ct);
         Assert.Equal("admin", await ReadUsernameAsync(external));
 
-        var accountPage = await external.GetStringAsync("/admin/Account", Ct);
-        using var update = new HttpRequestMessage(HttpMethod.Put, "/admin/api/account")
+        var accountPage = await external.GetStringAsync("/Account", Ct);
+        using var update = new HttpRequestMessage(HttpMethod.Put, "/api/account")
         {
             Content = JsonContent.Create(new { Username = "owner", CurrentPassword = Password })
         };
@@ -474,7 +474,7 @@ public class OidcBindingIntegrationTests
         if (change == "Rebind") await fixture.BindAsync();
 
         await AssertSignedOutAsync(external);
-        Assert.Equal(HttpStatusCode.OK, (await local.GetAsync("/admin/api/account", Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await local.GetAsync("/api/account", Ct)).StatusCode);
         var signInPage = await external.GetStringAsync(SignIn, Ct);
         if (change != "Rebind") Assert.DoesNotContain("Sign in with Test provider", signInPage);
     }
@@ -535,7 +535,7 @@ public class OidcBindingIntegrationTests
     }
 
     private static async Task AssertSignedOutAsync(HttpClient client) =>
-        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/admin/api/account", Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/account", Ct)).StatusCode);
 
     private static Task<HttpResponseMessage> PostSignInAsync(HttpClient client, string page) =>
         client.PostAsync(OidcChallenge, new FormUrlEncodedContent(new Dictionary<string, string>
@@ -760,7 +760,7 @@ public class OidcBindingIntegrationTests
             var parameters = QueryHelpers.ParseQuery(challenge.Query);
             Assert.Equal("code", parameters["response_type"].ToString());
             Assert.Equal("S256", parameters["code_challenge_method"].ToString());
-            Assert.Equal($"{Origin}/admin/signin-oidc", parameters["redirect_uri"].ToString());
+            Assert.Equal($"{Origin}/signin-oidc", parameters["redirect_uri"].ToString());
             Assert.False(string.IsNullOrWhiteSpace(parameters["nonce"]));
             var state = fault == "state" ? "invalid" : parameters["state"].ToString();
             if (fault is "provider-cancel" or "provider-error")
@@ -812,7 +812,7 @@ public class OidcBindingIntegrationTests
 
             Assert.Equal(ClientId, fields["client_id"].ToString());
             Assert.Equal(ClientSecret, fields["client_secret"].ToString());
-            Assert.Equal($"{Origin}/admin/signin-oidc", fields["redirect_uri"].ToString());
+            Assert.Equal($"{Origin}/signin-oidc", fields["redirect_uri"].ToString());
             Assert.Equal(authorization.Challenge, Base64UrlEncoder.Encode(SHA256.HashData(
                 Encoding.ASCII.GetBytes(fields["code_verifier"].ToString()))));
             if (OnTokenRequest is { } callback) await callback();

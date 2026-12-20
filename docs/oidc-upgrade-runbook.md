@@ -4,8 +4,8 @@ Elf runs as one application instance. New installations and installations with a
 
 ## Prepare access
 
-1. Restrict Admin traffic at the reverse proxy or private network to the operator before starting Elf. Anyone who can reach `/admin/auth/setup-account` before completion can create the administrator.
-2. Keep the application port private. If TLS terminates at a reverse proxy, preserve the original host and `/admin` path, including the public port when applicable. Forward the original scheme and client address. Set `ForwardedHeaders__Enabled=true` and `ForwardedHeaders__KnownProxies__0` to the proxy address as seen by Elf. Use additional indexed entries only for other trusted proxies in the request path.
+1. Restrict Admin traffic at the reverse proxy or private network to the operator before starting Elf. Anyone who can reach `/auth/setup-account` before completion can create the administrator.
+2. Keep the application port private. If TLS terminates at a reverse proxy, preserve the original request path, host, and public port. Update any access rules scoped to `/admin` to protect management routes at the site root. Forward the original scheme and client address. Set `ForwardedHeaders__Enabled=true` and `ForwardedHeaders__KnownProxies__0` to the proxy address as seen by Elf. Use additional indexed entries only for other trusted proxies in the request path.
 3. For an existing installation, retain the database and its `DataProtectionKeys` and `OidcProvider` records. The key ring is required to decrypt the provider's saved client secret. Store database backups and configuration in restricted storage.
 4. Remove `ELF_ADMIN_USERNAME`, `ELF_ADMIN_PASSWORD`, `Authentication__Local__BootstrapUsername`, and `Authentication__Local__BootstrapPassword` from deployment inputs. Administrator credentials are entered in the browser.
 
@@ -15,7 +15,7 @@ Elf runs as one application instance. New installations and installations with a
 
 1. Copy `.env.example` to `.env`. Set `ELF_POSTGRES_PASSWORD` and pin `ELF_IMAGE` to the image reviewed for deployment. Use a new PostgreSQL volume for a fresh installation. An existing installation uses its existing database and volume.
 2. Run `docker compose pull` and `docker compose up -d --wait`. Locally built candidates can be started against the same Compose configuration with `docker compose up -d --wait --pull never`.
-3. Check `docker compose ps` and `/health`. Compose can report Elf as healthy while administrator setup is pending. The application also serves its health response at `/`.
+3. Check `docker compose ps` and `/health`. Compose can report Elf as healthy while administrator setup is pending. Move any health probes from `/` to `/health`.
 
 ### Standalone
 
@@ -25,14 +25,14 @@ Elf runs as one application instance. New installations and installations with a
 
 ## Set up the administrator
 
-1. With access still restricted, open `/admin`. Elf sends Admin page visits to `/admin/auth/setup-account`. Public token and alias routes, Admin APIs, and OIDC callbacks return HTTP 503 during setup.
+1. With access still restricted, open `/`. Elf sends Admin page visits to `/auth/setup-account`. Public token and alias routes, Admin APIs, and OIDC callbacks return HTTP 503 during setup.
 2. Enter the username, password, and confirmation. When `Authentication__Totp__Enabled` is true, scan the QR code with the authenticator app and enter a current code. Setup saves the account after verification and signs the operator in automatically.
 3. Check Admin, an enabled token and alias, and the configured fallback. Verify normal local-password sign-in and applicable TOTP after signing out. Health checks remain available throughout.
 4. On an existing installation, the previous credentials and sessions lose access. The OIDC provider settings are retained and the previous identity binding is removed. Follow the binding steps below if third-party sign-in is in use.
 
 ## Bind an OIDC identity over HTTPS
 
-1. From Admin, open **Account → Manage third-party sign-in**. Copy the callback URL from the provider configuration screen and register that exact HTTPS URL with the provider. If a retained provider opens at **Bind account**, select **Back to provider settings** to see the callback URL. The URL ends in `/admin/signin-oidc` and uses the public host and port.
+1. From Admin, open **Account → Manage third-party sign-in**. Copy the callback URL from the provider configuration screen and register that exact HTTPS URL with the provider. If a retained provider opens at **Bind account**, select **Back to provider settings** to see the callback URL. Replace any previous `/admin/signin-oidc` registration. The URL ends in `/signin-oidc` and uses the public host and port.
 2. For a new provider, save its display name, authority, client ID, and secret. For a retained provider, review the existing settings and proceed to **Bind account**.
 3. Use the current local password and applicable TOTP to start binding. Authenticate with the provider, review the returned identity, and select **Confirm binding**.
 4. Sign out of Elf and test third-party sign-in. Check that the provider receives the correct callback URL and that sign-in reaches the same administrator. Keep the local login available for provider outages.

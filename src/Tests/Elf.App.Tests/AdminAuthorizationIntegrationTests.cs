@@ -42,10 +42,8 @@ public class AdminAuthorizationIntegrationTests
     private static readonly Guid AccountId = Guid.NewGuid();
     private static readonly Guid SetupRevision = Guid.NewGuid();
 
-    [Theory]
-    [InlineData("/admin")]
-    [InlineData("/admin/")]
-    public async Task Home_WhenAnonymous_RedirectsToAdminSignIn(string path)
+    [Fact]
+    public async Task Home_WhenAnonymous_RedirectsToAdminSignIn()
     {
         using var factory = CreateFactory();
         using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
@@ -53,10 +51,10 @@ public class AdminAuthorizationIntegrationTests
             AllowAutoRedirect = false
         });
 
-        var response = await client.GetAsync(path, TestContext.Current.CancellationToken);
+        var response = await client.GetAsync("/", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-        Assert.Equal("/admin/auth/signin", response.Headers.Location?.AbsolutePath);
+        Assert.Equal("/auth/signin", response.Headers.Location?.AbsolutePath);
     }
 
     [Fact]
@@ -68,7 +66,7 @@ public class AdminAuthorizationIntegrationTests
             AllowAutoRedirect = false
         });
 
-        var response = await client.GetAsync("/admin/api/tag/list", TestContext.Current.CancellationToken);
+        var response = await client.GetAsync("/api/tag/list", TestContext.Current.CancellationToken);
 
         Assert.True(
             response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Redirect,
@@ -84,13 +82,13 @@ public class AdminAuthorizationIntegrationTests
             AllowAutoRedirect = false
         });
 
-        var response = await client.GetAsync("/admin/auth/signin", TestContext.Current.CancellationToken);
+        var response = await client.GetAsync("/auth/signin", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
     [Fact]
-    public async Task AccessDenied_WhenUnderAdminBasePath_ReturnsForbidden()
+    public async Task AccessDenied_ReturnsForbidden()
     {
         using var factory = CreateFactory();
         using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
@@ -98,7 +96,7 @@ public class AdminAuthorizationIntegrationTests
             AllowAutoRedirect = false
         });
 
-        var response = await client.GetAsync("/admin/auth/accessdenied", TestContext.Current.CancellationToken);
+        var response = await client.GetAsync("/auth/accessdenied", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
         Assert.Equal("Access Denied", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
@@ -139,8 +137,8 @@ public class AdminAuthorizationIntegrationTests
         });
         client.DefaultRequestHeaders.UserAgent.ParseAdd("Elf-Auth-Test/1.0");
         var ct = TestContext.Current.CancellationToken;
-        var signIn = await client.GetStringAsync("/admin/auth/signin", ct);
-        var passwordResponse = await client.PostAsync("/admin/auth/signin", new FormUrlEncodedContent(new Dictionary<string, string>
+        var signIn = await client.GetStringAsync("/auth/signin", ct);
+        var passwordResponse = await client.PostAsync("/auth/signin", new FormUrlEncodedContent(new Dictionary<string, string>
         {
             ["Username"] = account.Username,
             ["Password"] = "test-password",
@@ -153,7 +151,7 @@ public class AdminAuthorizationIntegrationTests
         Assert.Equal(6, Regex.Matches(totpPage, "<fluent-text-input\\b").Count);
         Assert.Equal(6, Regex.Matches(totpPage, "pattern=\"\\[0-9\\]\"").Count);
         Assert.Contains("name=\"AuthenticatorCode\"", totpPage);
-        Assert.Contains("/admin/js/authenticator-code.mjs", totpPage);
+        Assert.Contains("/js/authenticator-code.mjs", totpPage);
         var code = new OtpNet.Totp(OtpNet.Base32Encoding.ToBytes(account.TotpSecret)).ComputeTotp();
         var totpResponse = await client.PostAsync(totpPath, new FormUrlEncodedContent(new Dictionary<string, string>
         {
@@ -162,9 +160,10 @@ public class AdminAuthorizationIntegrationTests
         }), ct);
         Assert.Equal(HttpStatusCode.Redirect, totpResponse.StatusCode);
 
+        Assert.Equal("/", totpResponse.Headers.Location?.OriginalString);
         var home = await client.GetAsync(totpResponse.Headers.Location, ct);
         Assert.Equal(HttpStatusCode.OK, home.StatusCode);
-        var profile = await client.GetAsync("/admin/api/account", ct);
+        var profile = await client.GetAsync("/api/account", ct);
         Assert.Equal(HttpStatusCode.OK, profile.StatusCode);
     }
 
@@ -184,14 +183,14 @@ public class AdminAuthorizationIntegrationTests
 
         for (var i = 0; i < 9; i++)
         {
-            using var get = await client.GetAsync("/admin/auth/signin", ct);
-            using var head = await client.SendAsync(new HttpRequestMessage(HttpMethod.Head, "/admin/auth/signin"), ct);
+            using var get = await client.GetAsync("/auth/signin", ct);
+            using var head = await client.SendAsync(new HttpRequestMessage(HttpMethod.Head, "/auth/signin"), ct);
             Assert.Equal(HttpStatusCode.OK, get.StatusCode);
             Assert.Equal(HttpStatusCode.OK, head.StatusCode);
         }
 
-        var page = await client.GetStringAsync("/admin/auth/signin", ct);
-        var response = await client.PostAsync("/admin/auth/signin", new FormUrlEncodedContent(new Dictionary<string, string>
+        var page = await client.GetStringAsync("/auth/signin", ct);
+        var response = await client.PostAsync("/auth/signin", new FormUrlEncodedContent(new Dictionary<string, string>
         {
             ["__RequestVerificationToken"] = ReadAntiforgeryToken(page)
         }), ct);
@@ -208,13 +207,13 @@ public class AdminAuthorizationIntegrationTests
         });
         client.DefaultRequestHeaders.UserAgent.ParseAdd("Elf-Auth-Test/1.0");
         var ct = TestContext.Current.CancellationToken;
-        var page = await client.GetStringAsync("/admin/auth/signin", ct);
+        var page = await client.GetStringAsync("/auth/signin", ct);
         var token = ReadAntiforgeryToken(page);
 
         HttpResponseMessage response = null;
         for (var i = 0; i < 9; i++)
         {
-            response = await client.PostAsync("/admin/auth/signin", new FormUrlEncodedContent(new Dictionary<string, string>
+            response = await client.PostAsync("/auth/signin", new FormUrlEncodedContent(new Dictionary<string, string>
             {
                 ["__RequestVerificationToken"] = token
             }), ct);
@@ -230,8 +229,8 @@ public class AdminAuthorizationIntegrationTests
         Assert.Equal("8", response.Headers.GetValues("x-ratelimit-limit").Single());
         Assert.Equal("Too Many Requests", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
 
-        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/admin/auth/signin", ct)).StatusCode);
-        using var head = await client.SendAsync(new HttpRequestMessage(HttpMethod.Head, "/admin/auth/signin"), ct);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/auth/signin", ct)).StatusCode);
+        using var head = await client.SendAsync(new HttpRequestMessage(HttpMethod.Head, "/auth/signin"), ct);
         Assert.Equal(HttpStatusCode.OK, head.StatusCode);
     }
 
@@ -247,18 +246,20 @@ public class AdminAuthorizationIntegrationTests
         var response = await client.GetAsync("/health", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("application/json", response.Content.Headers.ContentType?.MediaType);
+        var health = await response.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
+        Assert.Equal("healthy", health.GetProperty("status").GetString());
     }
 
     [Theory]
-    [InlineData("/api/tag/list")]
-    [InlineData("/auth/signin")]
-    [InlineData("/account/accessdenied")]
-    [InlineData("/signin-oidc")]
-    [InlineData("/signout-callback-oidc")]
-    [InlineData("/js/main.mjs")]
-    [InlineData("/css/site.css")]
-    [InlineData("/lib/alpinejs/dist/module.esm.min.js")]
-    public async Task LegacyRootAdminPaths_AreNotMapped(string path)
+    [InlineData("/admin")]
+    [InlineData("/admin/")]
+    [InlineData("/admin/api/tag/list")]
+    [InlineData("/admin/auth/signin")]
+    [InlineData("/admin/signin-oidc")]
+    [InlineData("/admin/js/main.mjs")]
+    [InlineData("/admin/health")]
+    public async Task LegacyAdminPaths_AreNotMapped(string path)
     {
         using var factory = CreateFactory();
         using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
@@ -272,19 +273,19 @@ public class AdminAuthorizationIntegrationTests
     }
 
     [Fact]
-    public async Task AdminBasePath_ServesAssetsAndLeavesRootHealthAvailable()
+    public async Task Root_ServesAssetsAndSignInPage()
     {
         using var factory = CreateFactory();
         using var client = factory.CreateClient();
 
-        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/admin/css/site.css", TestContext.Current.CancellationToken)).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/admin/js/main.mjs", TestContext.Current.CancellationToken)).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/admin/lib/alpinejs/dist/module.esm.min.js", TestContext.Current.CancellationToken)).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/admin/favicon.ico", TestContext.Current.CancellationToken)).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health", TestContext.Current.CancellationToken)).StatusCode);
-        var rootHealth = await client.GetAsync("/", TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.OK, rootHealth.StatusCode);
-        Assert.Equal("DENY", rootHealth.Headers.GetValues("X-Frame-Options").Single());
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/css/site.css", TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/js/main.mjs", TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/lib/alpinejs/dist/module.esm.min.js", TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/favicon.ico", TestContext.Current.CancellationToken)).StatusCode);
+        var signIn = await client.GetAsync("/", TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, signIn.StatusCode);
+        Assert.Equal("/auth/signin", signIn.RequestMessage?.RequestUri?.AbsolutePath);
+        Assert.Equal("DENY", signIn.Headers.GetValues("X-Frame-Options").Single());
     }
 
     [Theory]
@@ -301,22 +302,22 @@ public class AdminAuthorizationIntegrationTests
         using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
         var ct = TestContext.Current.CancellationToken;
 
-        var admin = await client.GetAsync("/admin/", ct);
+        var admin = await client.GetAsync("/", ct);
         Assert.Equal(HttpStatusCode.Redirect, admin.StatusCode);
-        Assert.Equal("/admin/auth/signin", admin.Headers.Location?.AbsolutePath);
+        Assert.Equal("/auth/signin", admin.Headers.Location?.AbsolutePath);
 
-        var signIn = await client.GetAsync("/admin/auth/signin", ct);
+        var signIn = await client.GetAsync("/auth/signin", ct);
         Assert.Equal(HttpStatusCode.OK, signIn.StatusCode);
         Assert.Contains("Sign in with your local administrator account.", await signIn.Content.ReadAsStringAsync(ct));
-        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/admin/api/account", ct)).StatusCode);
-        var identity = await client.GetAsync("/admin/auth/me", ct);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/account", ct)).StatusCode);
+        var identity = await client.GetAsync("/auth/me", ct);
         Assert.Equal(HttpStatusCode.Redirect, identity.StatusCode);
-        Assert.Equal("/admin/auth/signin", identity.Headers.Location?.AbsolutePath);
+        Assert.Equal("/auth/signin", identity.Headers.Location?.AbsolutePath);
     }
 
     [Theory]
-    [InlineData("/admin/auth/identity")]
-    [InlineData("/admin/signout-callback-oidc")]
+    [InlineData("/auth/identity")]
+    [InlineData("/signout-callback-oidc")]
     public async Task LegacyOidcEndpoints_AreNotMapped(string path)
     {
         using var factory = CreateFactory();
@@ -342,7 +343,7 @@ public class AdminAuthorizationIntegrationTests
         var cookieName = useCurrentCookieName ? cookieOptions.Get(ElfAuthSchemes.Local).Cookie.Name : formerCookie.Cookie.Name;
         client.DefaultRequestHeaders.Add("Cookie", $"{cookieName}={ticket}");
 
-        var response = await client.GetAsync("/admin/api/account", TestContext.Current.CancellationToken);
+        var response = await client.GetAsync("/api/account", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
@@ -381,15 +382,15 @@ public class AdminAuthorizationIntegrationTests
             AllowAutoRedirect = false
         });
 
-        var response = await client.GetAsync("/admin", TestContext.Current.CancellationToken);
+        var response = await client.GetAsync("/", TestContext.Current.CancellationToken);
         var content = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Contains("__RequestVerificationToken", content);
-        Assert.Contains("<base href=\"/admin/\"", content);
-        Assert.Contains("/admin/js/main.mjs", content);
+        Assert.Contains("<base href=\"/\"", content);
+        Assert.Contains("/js/main.mjs", content);
         Assert.DoesNotContain("Forwarder API", content);
-        Assert.Contains("/admin/Account", content);
+        Assert.Contains("/Account", content);
     }
 
     [Fact]
@@ -405,7 +406,7 @@ public class AdminAuthorizationIntegrationTests
         var forwardResponse = await client.GetAsync("/fw/not-a-token", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.BadRequest, forwardResponse.StatusCode);
 
-        var adminResponse = await client.GetAsync("/admin/api/tag/list", TestContext.Current.CancellationToken);
+        var adminResponse = await client.GetAsync("/api/tag/list", TestContext.Current.CancellationToken);
         Assert.True(adminResponse.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Redirect);
 
         var endpoints = factory.Services
@@ -428,7 +429,7 @@ public class AdminAuthorizationIntegrationTests
         using var client = CreateAdminClient(factory, new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
         factory.Services.GetRequiredService<TestQueryMediator>().ThrowOnTagLookup = true;
 
-        var response = await client.GetAsync("/admin/api/tag/list", TestContext.Current.CancellationToken);
+        var response = await client.GetAsync("/api/tag/list", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
         Assert.Contains("An error occurred", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
@@ -629,12 +630,12 @@ public class AdminAuthorizationIntegrationTests
             BaseAddress = new Uri("https://go.edi.wang")
         });
 
-        var home = await client.GetAsync("/admin", TestContext.Current.CancellationToken);
+        var home = await client.GetAsync("/", TestContext.Current.CancellationToken);
         var html = await home.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         var antiforgeryToken = Regex.Match(html, "name=\"__RequestVerificationToken\" type=\"hidden\" value=\"([^\"]+)\"");
         Assert.True(antiforgeryToken.Success, "Expected an antiforgery token on the Admin page.");
 
-        using var request = new HttpRequestMessage(HttpMethod.Post, "/admin/api/link/create")
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/link/create")
         {
             Content = JsonContent.Create(new LinkEditModel
             {
@@ -697,7 +698,7 @@ public class AdminAuthorizationIntegrationTests
         });
 
         var response = await client.PostAsJsonAsync(
-            "/admin/api/tag",
+            "/api/tag",
             new { name = "docs" },
             TestContext.Current.CancellationToken);
 

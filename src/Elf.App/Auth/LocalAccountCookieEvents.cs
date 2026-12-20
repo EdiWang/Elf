@@ -8,8 +8,8 @@ internal sealed class LocalAccountCookieEvents(
 {
     public override async Task ValidatePrincipal(CookieValidatePrincipalContext context)
     {
-        // An Admin cookie is scoped to /admin. Ignore it if explicitly sent to a public endpoint.
-        if (context.Request.PathBase != "/admin")
+        // Browsers also send the root cookie on public requests. Skip account lookups there.
+        if (Program.IsPublicRequest(context.HttpContext))
         {
             context.RejectPrincipal();
             return;

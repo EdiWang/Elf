@@ -83,7 +83,7 @@ Tabs share the cookie, so rapid repeat visits can also reach these limits. Clien
 
 ### Local Deployment with Docker Compose (Recommended)
 
-This starts PostgreSQL and one Elf application image. The same application serves public `/fw/*` and `/aka/*` redirects and the Admin UI under `/admin`.
+This starts PostgreSQL and one Elf application image. The same application serves public `/fw/*` and `/aka/*` redirects and the Admin UI at `/`.
 
 Prerequisites:
 
@@ -111,7 +111,7 @@ docker compose ps
 Elf initializes an empty database schema during startup. Open the application at:
 
 - Health: <http://localhost:8080/health>
-- Admin UI: <http://localhost:8080/admin>
+- Admin UI: <http://localhost:8080/>
 - Public redirects: <http://localhost:8080/fw/{token}> and <http://localhost:8080/aka/{akaName}>
 
 Open Admin while access is restricted to the operator. Set the administrator username and password in the browser, then verify the authenticator code. Elf opens Admin and enables public redirects when setup succeeds. Admin generates public forward links using the scheme, hostname, and port shown in the browser.
@@ -142,7 +142,7 @@ Elf protects Admin with a single local administrator account. Sign-in uses a pas
 
 Restrict access to Admin through the internal network or reverse proxy until setup is complete. Anyone who can reach the setup page before completion can create the administrator.
 
-Open `/admin` and follow the setup page. Choose a username and password. When `Authentication:Totp:Enabled` is true, scan the QR code and verify a current code to finish. Elf then signs you in automatically. During setup, health checks at `/` and `/health` continue to respond. Public redirects and Admin APIs return HTTP 503 until the administrator is configured.
+Open `/` and follow the setup page. Choose a username and password. When `Authentication:Totp:Enabled` is true, scan the QR code and verify a current code to finish. Elf then signs you in automatically. During setup, the JSON health check remains available at `/health`. Public redirects and Admin APIs return HTTP 503 until the administrator is configured.
 
 An existing installation with the current schema also requires this setup once when moving to this version. Use the newly chosen credentials after setup. Finishing setup invalidates previous sessions and clears the OIDC identity binding. The provider settings and key ring stay in the database, so the administrator can bind the intended identity again from Account.
 
@@ -155,7 +155,7 @@ ForwardedHeaders__Enabled=true
 ForwardedHeaders__KnownProxies__0=203.0.113.10
 ```
 
-Keep the `/admin` path prefix when proxying. Bind the application port to loopback if Caddy or another host-local proxy fronts it. The proxy forwards requests to Elf, which enforces its own Admin sign-in.
+Proxy the site root and preserve request paths. When upgrading, move health probes to `/health` and update any access rules that previously protected only `/admin`. Only `/fw/*`, `/aka/*`, and `/health` need public access for redirects and health checks. Bind the application port to loopback if Caddy or another host-local proxy fronts it. The proxy forwards requests to Elf, which enforces its own Admin sign-in.
 
 #### TOTP Recovery
 
@@ -169,7 +169,7 @@ Keep `DataProtectionKeys` and `OidcProvider` with the database when backing up o
 
 #### Bind an OpenID Connect Provider
 
-In **Account → Manage third-party sign-in**, copy the HTTPS callback URL and register it with the provider. For example, register `https://elf.example.com/admin/signin-oidc`. Use a public HTTPS provider that supports authorization code flow with PKCE.
+In **Account → Manage third-party sign-in**, copy the HTTPS callback URL and register it with the provider. For example, register `https://elf.example.com/signin-oidc`. Use a public HTTPS provider that supports authorization code flow with PKCE.
 
 Save the provider's display name, authority, client ID, and client secret. On **Bind account**, enter the local password and applicable authenticator code, then select **Start binding**. After authenticating at the provider, check the external identity and select **Confirm binding**.
 

@@ -12,7 +12,7 @@ internal sealed class LocalAccountSetupMiddleware(RequestDelegate next)
     public async Task InvokeAsync(HttpContext context)
     {
         var endpoint = context.GetEndpoint();
-        if (_setupComplete || endpoint?.Metadata.GetMetadata<AllowDuringAccountSetupAttribute>() is not null)
+        if (_setupComplete || endpoint is null || endpoint.Metadata.GetMetadata<AllowDuringAccountSetupAttribute>() is not null)
         {
             await next(context);
             return;
@@ -29,7 +29,7 @@ internal sealed class LocalAccountSetupMiddleware(RequestDelegate next)
 
         context.Response.Headers.CacheControl = "no-store";
         if ((HttpMethods.IsGet(context.Request.Method) || HttpMethods.IsHead(context.Request.Method)) &&
-            endpoint?.Metadata.GetMetadata<PageActionDescriptor>() is not null)
+            endpoint.Metadata.GetMetadata<PageActionDescriptor>() is not null)
         {
             context.Response.Redirect(context.Request.PathBase.Add("/auth/setup-account"));
             return;

@@ -15,8 +15,8 @@ namespace Elf.App.Tests;
 
 public class FirstRunAccountSetupIntegrationTests
 {
-    private const string Setup = "/admin/auth/setup-account";
-    private const string SignIn = "/admin/auth/signin";
+    private const string Setup = "/auth/setup-account";
+    private const string SignIn = "/auth/signin";
     private const string Verify = Setup + "?handler=Verify";
     private const string AuthCookie = ".Elf.InitialAccountSetup";
     private const string Password = "new-local-password";
@@ -30,13 +30,13 @@ public class FirstRunAccountSetupIntegrationTests
         using var factory = CreateFactory(requireTotp: true);
         using var client = CreateClient(factory);
 
-        foreach (var path in new[] { "/", "/health", "/admin/health", "/admin/css/site.css", "/admin/js/main.mjs" })
+        foreach (var path in new[] { "/health", "/css/site.css", "/js/main.mjs" })
         {
             using var response = await client.GetAsync(path, Ct);
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         }
 
-        foreach (var path in new[] { "/admin", "/admin/", SignIn, "/admin/Account/Oidc" })
+        foreach (var path in new[] { "/", SignIn, "/Account/Oidc" })
         {
             using var response = await client.GetAsync(path, Ct);
             Assert.Equal(Setup, response.Headers.Location?.OriginalString);
@@ -44,11 +44,11 @@ public class FirstRunAccountSetupIntegrationTests
             Assert.True(response.Headers.CacheControl?.NoStore);
         }
 
-        using var headRequest = new HttpRequestMessage(HttpMethod.Head, "/admin/Report");
+        using var headRequest = new HttpRequestMessage(HttpMethod.Head, "/Report");
         using var head = await client.SendAsync(headRequest, Ct);
         Assert.Equal(Setup, head.Headers.Location?.OriginalString);
 
-        foreach (var path in new[] { "/fw/a1b2c3d4", "/aka/good-name", "/admin/api/tag/list", "/admin/signin-oidc" })
+        foreach (var path in new[] { "/fw/a1b2c3d4", "/aka/good-name", "/api/tag/list", "/signin-oidc" })
         {
             using var response = await client.GetAsync(path, Ct);
             await AssertSetupUnavailableAsync(response);
@@ -88,7 +88,7 @@ public class FirstRunAccountSetupIntegrationTests
 
         using var result = await PostAsync(client, Setup, Credentials(), mismatchPage);
         AssertHomeRedirect(result);
-        using var profile = await client.GetAsync("/admin/api/account", Ct);
+        using var profile = await client.GetAsync("/api/account", Ct);
         Assert.Equal(HttpStatusCode.OK, profile.StatusCode);
         Assert.Contains("owner", await profile.Content.ReadAsStringAsync(Ct));
         foreach (var path in new[] { "/fw/a1b2c3d4", "/aka/good-name" })
@@ -103,7 +103,7 @@ public class FirstRunAccountSetupIntegrationTests
         AssertHomeRedirect(replay);
         using var visitCompleted = await otherBrowser.GetAsync(Setup, Ct);
         AssertHomeRedirect(visitCompleted);
-        using var ownProfile = await otherBrowser.GetAsync("/admin/api/account", Ct);
+        using var ownProfile = await otherBrowser.GetAsync("/api/account", Ct);
         Assert.Equal(HttpStatusCode.Unauthorized, ownProfile.StatusCode);
         var signInPage = await otherBrowser.GetStringAsync(SignIn, Ct);
         using var signIn = await PostAsync(otherBrowser, SignIn, [("Username", "owner"), ("Password", Password)], signInPage);
@@ -118,7 +118,7 @@ public class FirstRunAccountSetupIntegrationTests
         using var client = CreateClient(factory);
         var (form, code, cookie) = await PrepareTotpAsync(client);
         await AssertAccountCountAsync(factory, 0);
-        using var paused = await client.GetAsync("/admin/api/account", Ct);
+        using var paused = await client.GetAsync("/api/account", Ct);
         await AssertSetupUnavailableAsync(paused);
 
         using var wrongCode = await PostAsync(client, Verify, [("AuthenticatorCode", "invalid")], form);
@@ -137,7 +137,7 @@ public class FirstRunAccountSetupIntegrationTests
         using var verified = await PostAsync(client, Verify,
             [("AuthenticatorCode", code), ("Username", "forged-owner"), ("Password", "forged-password")], retryForm);
         AssertHomeRedirect(verified);
-        using var profile = await client.GetAsync("/admin/api/account", Ct);
+        using var profile = await client.GetAsync("/api/account", Ct);
         Assert.Equal(HttpStatusCode.OK, profile.StatusCode);
         await using var scope = factory.Services.CreateAsyncScope();
         var account = await scope.ServiceProvider.GetRequiredService<ILocalAccountStore>().GetAsync(Ct);
@@ -148,7 +148,7 @@ public class FirstRunAccountSetupIntegrationTests
         using var anonymous = CreateClient(factory);
         var signInPage = await anonymous.GetStringAsync(SignIn, Ct);
         using var signIn = await PostAsync(anonymous, SignIn, [("Username", "owner"), ("Password", Password)], signInPage);
-        Assert.Equal("/admin/auth/verify-authenticator", signIn.Headers.Location?.OriginalString);
+        Assert.Equal("/auth/verify-authenticator", signIn.Headers.Location?.OriginalString);
     }
 
     [Fact]
@@ -212,7 +212,7 @@ public class FirstRunAccountSetupIntegrationTests
         AddOldCookie(legacyPendingClient, factory, ElfAuthSchemes.LocalAccountTwoFactor,
             LocalAccountPrincipalFactory.CreatePendingSession(legacy, ElfAuthSchemes.LocalAccountTwoFactor));
 
-        using var blocked = await legacyCookieClient.GetAsync("/admin/api/account", Ct);
+        using var blocked = await legacyCookieClient.GetAsync("/api/account", Ct);
         await AssertSetupUnavailableAsync(blocked);
         var page = await owner.GetStringAsync(Setup, Ct);
         using var result = await PostAsync(owner, Setup, Credentials(), page);
@@ -222,9 +222,9 @@ public class FirstRunAccountSetupIntegrationTests
         Assert.Null(await providers.ReadSignInBindingAsync(Ct));
         Assert.Equal("Existing provider", (await providers.ReadAsync(current.Id, Ct))?.DisplayName);
 
-        using var replayedCookie = await legacyCookieClient.GetAsync("/admin/api/account", Ct);
+        using var replayedCookie = await legacyCookieClient.GetAsync("/api/account", Ct);
         Assert.Equal(HttpStatusCode.Unauthorized, replayedCookie.StatusCode);
-        using var replayedPending = await legacyPendingClient.GetAsync("/admin/auth/verify-authenticator", Ct);
+        using var replayedPending = await legacyPendingClient.GetAsync("/auth/verify-authenticator", Ct);
         Assert.Equal(SignIn, replayedPending.Headers.Location?.OriginalString);
         using var anonymous = CreateClient(factory);
         var signInPage = await anonymous.GetStringAsync(SignIn, Ct);
@@ -321,7 +321,7 @@ public class FirstRunAccountSetupIntegrationTests
     private static void AssertHomeRedirect(HttpResponseMessage response)
     {
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-        Assert.Contains(response.Headers.Location?.OriginalString, new[] { "/admin", "/admin/" });
+        Assert.Equal("/", response.Headers.Location?.OriginalString);
     }
 
     private static void AddOldCookie(

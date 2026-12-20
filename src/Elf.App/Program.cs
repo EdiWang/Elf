@@ -9,7 +9,6 @@ using LiteBus.Commands;
 using LiteBus.Extensions.Microsoft.DependencyInjection;
 using LiteBus.Messaging;
 using LiteBus.Queries;
-using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.ResponseCompression;
@@ -216,25 +215,13 @@ public class Program
         });
     }
 
+    internal static bool IsPublicRequest(HttpContext context) =>
+        context.Request.Path.StartsWithSegments("/fw") ||
+        context.Request.Path.StartsWithSegments("/aka") ||
+        context.Request.Path.StartsWithSegments("/health");
+
     private static void ConfigureMiddleware(WebApplication app)
     {
-        app.Use(async (context, next) =>
-        {
-            var path = context.Request.Path;
-            if (path != "/" && path != "/health" &&
-                !path.StartsWithSegments("/admin") &&
-                !path.StartsWithSegments("/fw") &&
-                !path.StartsWithSegments("/aka"))
-            {
-                context.Response.StatusCode = StatusCodes.Status404NotFound;
-                return;
-            }
-
-            await next();
-        });
-
-        app.UsePathBase("/admin");
-
         bool useXFFHeaders = app.Configuration.GetValue<bool>("ForwardedHeaders:Enabled");
         if (useXFFHeaders) app.UseSmartXFFHeader();
 
@@ -247,9 +234,9 @@ public class Program
         // Configure the HTTP request pipeline.
         if (!app.Environment.IsDevelopment())
         {
-            app.UseWhen(context => context.Request.PathBase.StartsWithSegments("/admin"), branch =>
+            app.UseWhen(context => !IsPublicRequest(context), branch =>
                 branch.UseExceptionHandler("/Error"));
-            app.UseWhen(context => !context.Request.PathBase.StartsWithSegments("/admin"), branch =>
+            app.UseWhen(IsPublicRequest, branch =>
                 branch.UseExceptionHandler(error => error.Run(context =>
                 {
                     context.Response.Headers.CacheControl = "no-store";
@@ -262,12 +249,6 @@ public class Program
         app.UseResponseCompression();
 
         app.UseHttpsRedirection();
-        app.UseWhen(context => context.Request.PathBase == PathString.Empty && context.Request.Path == "/", branch =>
-            branch.UseHealthChecks("/", new HealthCheckOptions
-            {
-                ResponseWriter = PingEndpoint.WriteResponse
-            }));
-
         app.UseStaticFiles();
 
         app.UseRouting();
