@@ -1,6 +1,5 @@
 using Elf.App.Services;
 using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Net.Http.Headers;
 using System.Net;
 
 namespace Elf.App.Tests;
@@ -17,40 +16,81 @@ public class IPLocationServiceTests
     [InlineData("fd00::1")]
     public async Task GetLocationAsync_SkipsInvalidAndPrivateAddresses(string ip)
     {
-        var handler = new RecordingHandler();
-        using var client = new HttpClient(handler);
+        var handler = new RecordingHandler("{}");
+        using var client = CreateClient(handler);
         var service = new IPLocationService(client, NullLogger<IPLocationService>.Instance);
 
-        Assert.Null(await service.GetLocationAsync(ip, "agent", TestContext.Current.CancellationToken));
-        Assert.Empty(handler.UserAgents);
+        Assert.Null(await service.GetLocationAsync(ip, TestContext.Current.CancellationToken));
+        Assert.Null(handler.RequestUri);
+    }
+
+    [Theory]
+    [InlineData("8.8.8.8", "8.8.8.8")]
+    [InlineData("::ffff:8.8.8.8", "8.8.8.8")]
+    [InlineData("2606:4700:4700::1111", "2606:4700:4700::1111")]
+    public async Task GetLocationAsync_MapsIPInfoResponse(string ip, string normalized)
+    {
+        var handler = new RecordingHandler("""
+            {"ip":"8.8.8.8","found":true,"country":"United States","region":"California",
+             "city":"Mountain View","isp":"Example ISP","asn":15169,"organization":"Google LLC"}
+            """);
+        using var client = CreateClient(handler);
+        var service = new IPLocationService(client, NullLogger<IPLocationService>.Instance);
+
+        var location = await service.GetLocationAsync(ip, TestContext.Current.CancellationToken);
+
+        Assert.Equal("https://ip.edi.wang/ip/" + normalized + "?lang=en",
+            Uri.UnescapeDataString(handler.RequestUri.AbsoluteUri));
+        Assert.Equal("application/json", handler.Accept);
+        Assert.Null(handler.UserAgent);
+        Assert.Equal(normalized, location.Ip);
+        Assert.Equal("United States", location.Country);
+        Assert.Equal("California", location.Region);
+        Assert.Equal("Mountain View", location.City);
+        Assert.Equal("AS15169", location.ASN);
+        Assert.Equal("Example ISP", location.Org);
     }
 
     [Fact]
-    public async Task GetLocationAsync_UsesPerRequestUserAgentWithoutMutatingDefaultHeaders()
+    public async Task GetLocationAsync_UsesIspWhenOrganizationIsMissingAndLimitsStoredValues()
     {
-        var handler = new RecordingHandler();
-        var httpClient = new HttpClient(handler);
-        var service = new IPLocationService(httpClient, NullLogger<IPLocationService>.Instance);
+        var handler = new RecordingHandler(
+            $$"""{"found":false,"isp":"{{new string('x', 70)}}","asn":4294967295}""");
+        using var client = CreateClient(handler);
+        var service = new IPLocationService(client, NullLogger<IPLocationService>.Instance);
 
-        await service.GetLocationAsync("203.0.113.10", "agent-one", TestContext.Current.CancellationToken);
-        await service.GetLocationAsync("203.0.113.10", "agent-two", TestContext.Current.CancellationToken);
+        var location = await service.GetLocationAsync("8.8.8.8", TestContext.Current.CancellationToken);
 
-        Assert.Empty(httpClient.DefaultRequestHeaders.UserAgent);
-        Assert.Equal(["agent-one", "agent-two"], handler.UserAgents);
+        Assert.Null(location.Country);
+        Assert.Equal("AS4294967295", location.ASN);
+        Assert.Equal(new string('x', 64), location.Org);
     }
 
-    private sealed class RecordingHandler : HttpMessageHandler
+    [Fact]
+    public async Task GetLocationAsync_ReturnsNullForUnavailableService()
     {
-        public List<string> UserAgents { get; } = [];
+        var handler = new RecordingHandler("{}", HttpStatusCode.TooManyRequests);
+        using var client = CreateClient(handler);
+        var service = new IPLocationService(client, NullLogger<IPLocationService>.Instance);
+
+        Assert.Null(await service.GetLocationAsync("8.8.8.8", TestContext.Current.CancellationToken));
+    }
+
+    private static HttpClient CreateClient(HttpMessageHandler handler) =>
+        new(handler) { BaseAddress = new Uri("https://ip.edi.wang/") };
+
+    private sealed class RecordingHandler(string body, HttpStatusCode status = HttpStatusCode.OK) : HttpMessageHandler
+    {
+        public Uri RequestUri { get; private set; }
+        public string Accept { get; private set; }
+        public string UserAgent { get; private set; }
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            UserAgents.Add(string.Join(" ", request.Headers.GetValues(HeaderNames.UserAgent)));
-
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
-            {
-                Content = new StringContent("{}")
-            });
+            RequestUri = request.RequestUri;
+            Accept = request.Headers.Accept.ToString();
+            UserAgent = request.Headers.UserAgent.ToString() is { Length: > 0 } agent ? agent : null;
+            return Task.FromResult(new HttpResponseMessage(status) { Content = new StringContent(body) });
         }
     }
 }

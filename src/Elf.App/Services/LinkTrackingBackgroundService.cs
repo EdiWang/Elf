@@ -33,7 +33,7 @@ public sealed class LinkTrackingBackgroundService(
     {
         try
         {
-            return await service.GetLocationAsync(request.IpAddress, request.UserAgent, ct);
+            return await service.GetLocationAsync(request.IpAddress, ct);
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {

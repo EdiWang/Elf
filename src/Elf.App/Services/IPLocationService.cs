@@ -1,65 +1,76 @@
-﻿using Elf.Shared;
-using Microsoft.Net.Http.Headers;
+using Elf.Shared;
+using System.Globalization;
 using System.Net;
-using System.Text.Json.Serialization;
+using System.Net.Http.Headers;
 
 namespace Elf.App.Services;
 
 public interface IIPLocationService
 {
-    Task<IPLocation> GetLocationAsync(string ip, string userAgent, CancellationToken ct = default);
+    Task<IPLocation> GetLocationAsync(string ip, CancellationToken ct = default);
 }
 
-public class IPLocationService : IIPLocationService
+public class IPLocationService(HttpClient httpClient, ILogger<IPLocationService> logger) : IIPLocationService
 {
-    private readonly HttpClient _httpClient;
-    private readonly ILogger<IPLocationService> _logger;
-
-    public IPLocationService(HttpClient httpClient, ILogger<IPLocationService> logger)
+    public async Task<IPLocation> GetLocationAsync(string ip, CancellationToken ct = default)
     {
-        // or http://ip-api.com/json/x.x.x.x
-        httpClient.BaseAddress = new("https://ipapi.co");
-        httpClient.DefaultRequestHeaders.Add(HeaderNames.Accept, "application/json");
-
-        _httpClient = httpClient;
-
-        _logger = logger;
-    }
-
-    public async Task<IPLocation> GetLocationAsync(string ip, string userAgent, CancellationToken ct = default)
-    {
-        if (!IPAddress.TryParse(ip, out var ipAddress) || Utils.IsPrivateIP(ipAddress))
+        if (!IPAddress.TryParse(ip, out var address) || Utils.IsPrivateIP(address))
         {
             return null;
         }
 
-        using var request = new HttpRequestMessage(HttpMethod.Get, $"{Uri.EscapeDataString(ip)}/json");
-        if (!string.IsNullOrWhiteSpace(userAgent))
+        if (address.IsIPv4MappedToIPv6)
         {
-            request.Headers.TryAddWithoutValidation(HeaderNames.UserAgent, userAgent);
+            address = address.MapToIPv4();
         }
 
-        _logger.LogInformation("Requesting IP location for {IP}", ip);
+        // IPInfo accepts bare addresses and does not support IPv6 scope IDs.
+        var normalized = address.ToString().Split('%')[0];
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"ip/{Uri.EscapeDataString(normalized)}?lang=en");
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
 
-        using var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+        logger.LogDebug("Requesting IP location");
+        using var response = await httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
         if (!response.IsSuccessStatusCode) return null;
 
-        return await response.Content.ReadFromJsonAsync<IPLocation>(cancellationToken: ct);
+        var result = await response.Content.ReadFromJsonAsync<IPInfoResponse>(cancellationToken: ct);
+        if (result is null) return null;
+
+        return new IPLocation
+        {
+            Ip = normalized,
+            City = LimitLength(result.City),
+            Region = LimitLength(result.Region),
+            Country = LimitLength(result.Country),
+            ASN = result.Asn is { } asn ? "AS" + asn.ToString(CultureInfo.InvariantCulture) : null,
+            Org = LimitLength(string.IsNullOrWhiteSpace(result.Isp) ? result.Organization : result.Isp)
+        };
+    }
+
+    private static string LimitLength(string value)
+    {
+        if (value is null || value.Length <= 64) return value;
+        var length = char.IsHighSurrogate(value[63]) ? 63 : 64;
+        return value[..length];
+    }
+
+    private sealed class IPInfoResponse
+    {
+        public string City { get; set; }
+        public string Region { get; set; }
+        public string Country { get; set; }
+        public string Isp { get; set; }
+        public uint? Asn { get; set; }
+        public string Organization { get; set; }
     }
 }
 
 public class IPLocation
 {
     public string Ip { get; set; }
-
     public string City { get; set; }
-
     public string Region { get; set; }
-
-    [JsonPropertyName("country_name")]
     public string Country { get; set; }
-
     public string ASN { get; set; }
-
     public string Org { get; set; }
 }

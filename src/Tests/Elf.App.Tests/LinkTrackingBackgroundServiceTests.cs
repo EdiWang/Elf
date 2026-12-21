@@ -19,7 +19,7 @@ public class LinkTrackingBackgroundServiceTests
     {
         var ct = TestContext.Current.CancellationToken;
         var location = new Mock<IIPLocationService>();
-        location.SetupSequence(s => s.GetLocationAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+        location.SetupSequence(s => s.GetLocationAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new HttpRequestException())
             .ReturnsAsync(new IPLocation { City = "Paris" })
             .ReturnsAsync(new IPLocation { City = "Taipei" });

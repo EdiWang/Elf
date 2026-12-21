@@ -26,6 +26,15 @@ Run the full test suite from the repository root:
 dotnet test src/Elf.slnx
 ```
 
+## IP information for tracking
+
+When tracking is enabled, Elf looks up public client addresses using
+[`https://ip.edi.wang/ip/{ip}`](https://ip.edi.wang/). It stores the country,
+region, city, ASN and ISP, falling back to the organization when the ISP is
+unavailable. Lookups use English names and do not forward the client user agent.
+If the lookup fails, the tracking record is still saved without location or network details.
+Existing records are unchanged.
+
 ## Forwarder Logic
 
 ```mermaid

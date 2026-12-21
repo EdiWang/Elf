@@ -171,6 +171,7 @@ public class Program
         services.AddHostedService<LinkTrackingBackgroundService>();
         services.AddHttpClient<IIPLocationService, IPLocationService>(client =>
             {
+                client.BaseAddress = new Uri("https://ip.edi.wang/");
                 client.Timeout = TimeSpan.FromSeconds(3);
             })
             .AddTransientHttpErrorPolicy(policy => policy.WaitAndRetryAsync(
