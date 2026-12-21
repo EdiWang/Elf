@@ -145,7 +145,8 @@ fluent-button.button-icon-only .bi,
         text-decoration: none;
     }
 
-.navbar-time {
+.navbar-time,
+.navbar-secondary-label {
     font-size: 0.8125rem;
     opacity: 0.85;
 }
@@ -1524,17 +1525,6 @@ fluent-button.account-danger:hover {
 @media (max-width: 900px) {
     .navbar:has(.navbar-back) .navbar-time {
         display: none;
-    }
-}
-
-@media (max-width: 430px) {
-    .navbar:has(.navbar-back) .navbar-secondary-label {
-        position: absolute;
-        width: 1px;
-        height: 1px;
-        overflow: hidden;
-        clip-path: inset(50%);
-        white-space: nowrap;
     }
 }
 

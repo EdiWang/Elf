@@ -27,10 +27,7 @@
         <div class="navbar-center"></div>
         <div class="navbar-right">
             <span class="navbar-time" id="navbarTime"></span>
-            <a class="edi-btn" href="https://github.com/EdiWang/Elf" target="_blank">
-                <i class="bi bi-github" aria-hidden="true"></i>
-                <span class="navbar-secondary-label">@VersionHelper.AppVersionBasic</span>
-            </a>
+            <span class="navbar-secondary-label">@VersionHelper.AppVersionBasic</span>
             @if (User.Identity?.IsAuthenticated == true)
             {
                 <a class="edi-btn" href="@Url.Content("~/auth/signout")">
