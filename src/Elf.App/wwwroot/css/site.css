@@ -183,6 +183,53 @@ fluent-button.button-icon-only .bi,
         text-decoration: none;
     }
 
+.user-menu {
+    position: relative;
+}
+
+.user-menu summary {
+    list-style: none;
+}
+
+.user-menu summary::-webkit-details-marker {
+    display: none;
+}
+
+.user-menu-name {
+    max-width: 160px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.user-menu-options {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    min-width: 180px;
+    padding: 4px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--surface);
+    box-shadow: var(--shadow);
+}
+
+.user-menu-options a {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px;
+    border-radius: 4px;
+    color: var(--text);
+    white-space: nowrap;
+}
+
+.user-menu-options a:hover,
+.user-menu-options a:focus-visible {
+    background: var(--surface-subtle);
+    text-decoration: none;
+}
+
 .app-layout {
     display: flex;
     height: calc(100vh - 48px);

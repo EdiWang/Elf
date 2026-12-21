@@ -43,6 +43,22 @@ public class AdminAuthorizationIntegrationTests
     private static readonly Guid SetupRevision = Guid.NewGuid();
 
     [Fact]
+    public async Task Home_WhenAuthenticated_ShowsUserMenuWithAccountAndSignOutLinks()
+    {
+        using var factory = CreateFactory();
+        using var client = CreateAdminClient(factory, new WebApplicationFactoryClientOptions());
+
+        var html = await client.GetStringAsync("/", TestContext.Current.CancellationToken);
+
+        Assert.Contains("class=\"user-menu\"", html);
+        Assert.Contains("aria-label=\"User menu\"", html);
+        Assert.Contains("href=\"/Account\"", html);
+        Assert.Contains("Account Settings", html);
+        Assert.Contains("href=\"/auth/signout\"", html);
+        Assert.Contains("Sign Out", html);
+    }
+
+    [Fact]
     public async Task Home_WhenAnonymous_RedirectsToAdminSignIn()
     {
         using var factory = CreateFactory();

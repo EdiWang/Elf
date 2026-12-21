@@ -3,6 +3,23 @@ import { webLightTheme } from '../lib/fluentui/tokens/lib/index.js';
 
 setTheme(webLightTheme);
 
+const userMenu = document.querySelector('.user-menu');
+if (userMenu) {
+	document.addEventListener('click', event => {
+		if (!userMenu.contains(event.target)) userMenu.open = false;
+	});
+
+	userMenu.addEventListener('keydown', event => {
+		if (event.key !== 'Escape' || !userMenu.open) return;
+		userMenu.open = false;
+		userMenu.querySelector('summary')?.focus();
+	});
+
+	userMenu.addEventListener('focusout', event => {
+		if (!userMenu.contains(event.relatedTarget)) userMenu.open = false;
+	});
+}
+
 document.addEventListener('click', event => {
 	const closeButton = event.target.closest('[data-dialog-close]');
 	if (!closeButton) return;
